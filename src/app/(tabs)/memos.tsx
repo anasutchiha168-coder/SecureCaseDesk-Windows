@@ -1,7 +1,7 @@
 // SECURECASEDESK_PHASE9_S2 + SECURECASEDESK_UI_V3_MEMOS — شاشة المذكرات الرسمية: لوحة إحصائيات + بحث وفلاتر + بطاقات + معاينة خطاب رسمي بتبويبات.
 // المنطق والصلاحيات وخدمات البيانات كما كانت؛ التغيير في العرض فقط.
 import React, { useState, useEffect, useCallback, useMemo, useRef, useDeferredValue } from 'react';
-import { View, Text, FlatList, Alert, Pressable, ActivityIndicator, TextInput, StyleSheet } from 'react-native';
+import { View, Text, FlatList, Alert, Pressable, ActivityIndicator, TextInput, StyleSheet, Image } from 'react-native';
 import { useFocusEffect } from 'expo-router'; // SECURECASEDESK_PHASE11_S5
 import { consumeMemoPrefill } from '@/modules/ai/ai-memo-handoff-runtime';
 import type { MemoPrefill } from '@/modules/ai/ai-memo-handoff';
@@ -12,6 +12,7 @@ import {
 import { Colors, Palette, Type, tint } from '@/constants/theme';
 import { ROW } from '@/constants/rtl';
 import { Identity } from '@/constants/identity';
+import { EMBLEM_PNG_DATA_URI, EMBLEM_ASPECT } from '@/modules/memos/emblem-assets';
 import { useAuth } from '@/context/AuthContext';
 import { can } from '@/security/permissions';
 import { ForbiddenError, type Session } from '@/security/guard';
@@ -81,58 +82,42 @@ const MemoCard = React.memo(function MemoCard({ item, typeName, caseNumber, inde
 });
 
 /* ───────────── ورقة الخطاب الرسمي ───────────── */
-function LetterLine({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={{ flexDirection: ROW, gap: 6, marginTop: 6 }}>
-      <Text style={L.lineLabel}>{label}:</Text>
-      <Text style={[L.lineValue, { flex: 1 }]}>{value}</Text>
-    </View>
-  );
-}
-
 function LetterPaper({ memo, typeName, caseNumber }: { memo: MemoItem; typeName: string; caseNumber: string | null }) {
+  void typeName; // النوع لا يظهر في الورقة الرسمية (يبقى في المعلومات).
+  const d = new Date(memo.memo_date);
+  const dateText = d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + 'م';
   return (
     <View style={L.paper}>
-      <View style={L.ribbon} />
-      <View style={L.head}>
-        <Text style={L.ministry}>{Identity.ministry}</Text>
-        <Text style={L.dept}>{Identity.department}</Text>
-        <Text style={L.gov}>{Identity.governorate}</Text>
-      </View>
-      <View style={L.ruleThick} />
-      <View style={L.ruleThin} />
-
-      <View style={{ flexDirection: ROW, gap: 10, marginTop: 14 }}>
-        <View style={L.metaBox}>
-          <Text style={L.metaLabel}>رقم المذكرة</Text>
-          <Text style={L.metaValue}>{memo.memo_number}</Text>
+      <View style={{ flexDirection: ROW, alignItems: 'flex-start', paddingTop: 16 }}>
+        <View style={L.hdSide}>
+          {[Identity.republic, Identity.ministry, Identity.criminalDept, Identity.governorateFull].map((t) => (
+            <Text key={t} style={L.hdOrg}>{t}</Text>
+          ))}
         </View>
-        <View style={L.metaBox}>
-          <Text style={L.metaLabel}>التاريخ</Text>
-          <Text style={L.metaValue}>{fmtDateLong(memo.memo_date)}</Text>
+        <View style={L.hdMid}>
+          <Text style={L.hdBism}>{Identity.bismillah}</Text>
+          <Image source={{ uri: EMBLEM_PNG_DATA_URI }} style={{ width: 84, height: 84 / EMBLEM_ASPECT, marginTop: 4 }} resizeMode="contain" />
+        </View>
+        <View style={[L.hdSide, { paddingTop: 10 }]}>
+          <Text style={L.hdMeta}>رقم : {memo.memo_number}</Text>
+          <Text style={L.hdMeta}>التاريخ : {dateText}</Text>
         </View>
       </View>
+      <View style={L.rule} />
 
-      <LetterLine label="النوع" value={typeName} />
-      <LetterLine label="إلى" value={memo.recipient_organization} />
-      {caseNumber ? <LetterLine label="مرتبطة بالقضية رقم" value={caseNumber} /> : null}
-
-      <View style={L.subjectBand}>
-        <Text style={L.subjectLabel}>الموضوع</Text>
-        <Text style={L.subject}>{memo.subject}</Text>
-      </View>
+      <Text style={L.rcpt}>الأخوة / {memo.recipient_organization}</Text>
+      <Text style={L.rcpt}>المحترم</Text>
+      <Text style={L.greet}>تحية طيبة ... وبعد :-</Text>
+      <Text style={L.subject}>الموضوع : {memo.subject}</Text>
+      {caseNumber ? <Text style={L.lineValue}>مرتبطة بالقضية رقم : {caseNumber}</Text> : null}
 
       <Text style={L.body}>{memo.body || 'لا يوجد نص مُدخل لهذه المذكرة.'}</Text>
+      <Text style={L.greet}>وتقبلوا خالص تحياتنا ،،،</Text>
 
-      <View style={L.signatureArea}>
-        <View style={L.signatureBlock}>
-          <Text style={L.signatureLabel}>التوقيع</Text>
-          <View style={L.signatureLine} />
-        </View>
-        <View style={L.signatureBlock}>
-          <Text style={L.signatureLabel}>الختم الرسمي</Text>
-          <View style={L.signatureLine} />
-        </View>
+      <View style={L.signBox}>
+        <Text style={L.signTitle}>{Identity.memoDirectorTitle}</Text>
+        <Text style={L.signTitle}>{Identity.memoDirectorName}</Text>
+        <View style={{ height: 70 }} />
       </View>
     </View>
   );
@@ -716,25 +701,18 @@ const S = StyleSheet.create({
 // ورقة الخطاب: ورقية فاتحة بالتصميم الرسمي المعتاد، وتبقى كذلك في الوضع الداكن ليشبه المستند المطبوع.
 const INK = '#1F2937';
 const L = StyleSheet.create({
-  paper: { backgroundColor: '#F4F3EF', borderRadius: 14, overflow: 'hidden', paddingHorizontal: 20, paddingBottom: 22, borderWidth: 1, borderColor: '#D9D6CB' },
-  ribbon: { height: 5, marginHorizontal: -20, backgroundColor: '#1E3A8A' },
-  head: { alignItems: 'center', paddingTop: 16, paddingBottom: 10 },
-  ministry: { fontFamily: 'Cairo_800ExtraBold', fontSize: 18, lineHeight: 28, color: INK },
-  dept: { fontFamily: 'Cairo_700Bold', fontSize: 14, lineHeight: 22, color: '#374151' },
-  gov: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, lineHeight: 20, color: '#4B5563' },
-  ruleThick: { height: 2, backgroundColor: '#1E3A8A' },
-  ruleThin: { height: 1, marginTop: 3, backgroundColor: '#C9C7BE' },
-  metaBox: { flex: 1, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#E9E7DF', borderWidth: 1, borderColor: '#D3D0C4' },
-  metaLabel: { fontFamily: 'Cairo_500Medium', fontSize: 11, lineHeight: 18, color: '#6B7280', textAlign: 'right' },
-  metaValue: { fontFamily: 'Cairo_700Bold', fontSize: 14, lineHeight: 22, color: INK, textAlign: 'right' },
-  lineLabel: { fontFamily: 'Cairo_700Bold', fontSize: 13, lineHeight: 22, color: '#374151', textAlign: 'right' },
-  lineValue: { fontFamily: 'Cairo_500Medium', fontSize: 13, lineHeight: 22, color: INK, textAlign: 'right' },
-  subjectBand: { marginTop: 14, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#E9E7DF', borderStartWidth: 3, borderStartColor: '#1E3A8A' },
-  subjectLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, lineHeight: 18, color: '#6B7280', textAlign: 'right' },
-  subject: { fontFamily: 'Cairo_800ExtraBold', fontSize: 16, lineHeight: 26, color: INK, textAlign: 'right' },
-  body: { marginTop: 16, fontFamily: 'Cairo_500Medium', fontSize: 15, lineHeight: 30, color: INK, textAlign: 'right' },
-  signatureArea: { flexDirection: ROW, justifyContent: 'space-between', gap: 24, marginTop: 34 },
-  signatureBlock: { flex: 1, alignItems: 'center' },
-  signatureLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, lineHeight: 22, color: '#374151' },
-  signatureLine: { alignSelf: 'stretch', height: 1, marginTop: 30, backgroundColor: '#8A8878' },
+  paper: { backgroundColor: '#FFFFFF', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 18, paddingBottom: 22, borderWidth: 1, borderColor: '#333' },
+  hdSide: { flex: 1, alignItems: 'center' },
+  hdMid: { flex: 1, alignItems: 'center' },
+  hdOrg: { fontFamily: 'Cairo_700Bold', fontSize: 11, lineHeight: 18, color: INK, textAlign: 'center' },
+  hdBism: { fontFamily: 'Cairo_700Bold', fontSize: 11, lineHeight: 18, color: INK, textAlign: 'center' },
+  hdMeta: { fontFamily: 'Cairo_700Bold', fontSize: 11, lineHeight: 20, color: INK, textAlign: 'right', alignSelf: 'stretch' },
+  rule: { height: 1.5, marginTop: 10, backgroundColor: '#111' },
+  rcpt: { marginTop: 8, fontFamily: 'Cairo_800ExtraBold', fontSize: 15, lineHeight: 26, color: INK, textAlign: 'right' },
+  greet: { marginTop: 10, fontFamily: 'Cairo_700Bold', fontSize: 14, lineHeight: 24, color: INK, textAlign: 'center' },
+  lineValue: { marginTop: 4, fontFamily: 'Cairo_500Medium', fontSize: 13, lineHeight: 22, color: INK, textAlign: 'right' },
+  subject: { marginTop: 10, fontFamily: 'Cairo_800ExtraBold', fontSize: 15, lineHeight: 26, color: INK, textAlign: 'right', textDecorationLine: 'underline' },
+  body: { marginTop: 12, fontFamily: 'Cairo_500Medium', fontSize: 15, lineHeight: 30, color: INK, textAlign: 'right' },
+  signBox: { marginTop: 18, width: 170, alignItems: 'center', alignSelf: 'flex-end' },
+  signTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14, lineHeight: 24, color: INK, textAlign: 'center' },
 });
