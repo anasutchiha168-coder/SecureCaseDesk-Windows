@@ -2,7 +2,7 @@
   "expo": {
     "name": "SecureCaseDesk",
     "slug": "securecasedesk",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": "securecasedesk",
@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png",
         "backgroundColor": "#000000"
       },
-      "allowBackup": false
+      "allowBackup": false,
+      "versionCode": 20201
     },
     "plugins": [
       "expo-router",
