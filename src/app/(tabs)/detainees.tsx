@@ -470,7 +470,8 @@ export default function DetaineesScreen() {
       await exportAndShareRegister(session, fmt);
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
-      Alert.alert('تعذر التصدير', m.includes('SHARE_UNAVAILABLE') ? 'المشاركة غير متاحة على هذا الجهاز.' : 'تعذر إنشاء الملف. حاول مرة أخرى.');
+      console.error('EXPORT_FAIL_DIAG', e); // EXPORT_FAIL_DIAG مؤقت: احذفه بعد معرفة السبب
+      Alert.alert('تعذر التصدير', m.includes('SHARE_UNAVAILABLE') ? 'المشاركة غير متاحة على هذا الجهاز.' : 'تعذر إنشاء الملف. حاول مرة أخرى.\n[' + m.slice(0, 160) + ']');
     } finally {
       setExportingFmt(null);
     }

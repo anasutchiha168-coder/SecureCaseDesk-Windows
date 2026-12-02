@@ -11,34 +11,44 @@ import { fsFile } from '@/modules/backup/fs-uri'; // SECURECASEDESK_FILE_URI_FIX
 
 let db: SQLite.SQLiteDatabase | null = null;
 
-export async function getDb() {
-  if (db) return db;
+// SECURECASEDESK_DB_OPEN_FIX
+// (1) فتح واحد فقط للقاعدة حتى لو تزامن عدة استدعاءات (يمنع سباق توليد مفتاحين).
+// (2) اختبار المفتاح فعلياً بقراءة الملف قبل اعتماد الاتصال.
+// (3) المفتاح الجديد لا يُحفظ في SecureStore إلا بعد نجاح فتح القاعدة به.
+let opening: Promise<SQLite.SQLiteDatabase> | null = null;
+
+export function getDb(): Promise<SQLite.SQLiteDatabase> {
+  if (db) return Promise.resolve(db);
+  opening ??= openOnce().finally(() => { opening = null; });
+  return opening;
+}
+
+async function openOnce(): Promise<SQLite.SQLiteDatabase> {
   if (preOpenHook) {
-    preOpenState ??= preOpenHook().catch((e) => { preOpenState = null; throw e; });
-    await preOpenState; // SECURECASEDESK_PHASE10_S8
+    preOpenState ??= preOpenHook().catch((e) => { preOpenState = null; throw e; }); // SECURECASEDESK_PHASE10_S8
+    await preOpenState;
     if (db) return db;
   }
-  let key = await SecureStore.getItemAsync('db_encryption_key');
-  if (!key) {
-    key = Crypto.randomUUID();
-    await SecureStore.setItemAsync('db_encryption_key', key);
-  }
-  db = await SQLite.openDatabaseAsync('securecase.db');
-  await db.execAsync(`PRAGMA key = '${key}';`);
-  
+  const stored = await SecureStore.getItemAsync('db_encryption_key');
+  const key = stored ?? Crypto.randomUUID();
+  const conn = await SQLite.openDatabaseAsync('securecase.db');
   try {
-    const result = await db.getFirstAsync<{ cipher_version: string }>('PRAGMA cipher_version;');
+    await conn.execAsync(`PRAGMA key = '${key}';`);
+    const result = await conn.getFirstAsync<{ cipher_version: string }>('PRAGMA cipher_version;');
     if (!result || !result.cipher_version) {
-      await db.closeAsync();
-      db = null;
       throw new Error('FATAL_SECURITY: SQLCipher غير مفعل.');
     }
+    // اختبار حقيقي للمفتاح: هذه القراءة تفشل بـ code 26 إن لم يطابق المفتاح الملف.
+    await conn.getFirstAsync('SELECT COUNT(*) AS c FROM sqlite_master;');
     console.log('✅ SQLCipher مفعل. الإصدار:', result.cipher_version);
   } catch (e) {
-    console.error('خطأ في التحقق من SQLCipher:', e);
-    throw e;
+    try { await conn.closeAsync(); } catch { /* لا شيء */ }
+    console.error('خطأ في فتح القاعدة:', e);
+    throw new Error('DB_OPEN_FAILED: ' + (e instanceof Error ? e.message : String(e)));
   }
-  return db;
+  if (!stored) await SecureStore.setItemAsync('db_encryption_key', key);
+  db = conn;
+  return conn;
 }
 
 // SECURECASEDESK_PHASE10_S6: إغلاق الاتصال وتصفير الكاش (تحتاجه الاستعادة قبل استبدال الملف).
