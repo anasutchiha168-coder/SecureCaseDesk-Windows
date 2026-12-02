@@ -17,7 +17,7 @@ function setup({ maximized = false } = {}) {
     minimize: () => calls.push('minimize'), maximize: () => calls.push('maximize'),
     unmaximize: () => calls.push('unmaximize'), close: () => calls.push('close'),
   };
-  const app = { getVersion: () => '2.2.0', isPackaged: true, getLocale: () => 'ar', relaunch: () => calls.push('relaunch'), exit: (c) => calls.push('exit' + c) };
+  const app = { getVersion: () => JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version, isPackaged: true, getLocale: () => 'ar', relaunch: () => calls.push('relaunch'), exit: (c) => calls.push('exit' + c) };
   const handlers = new Map();
   const ipcMain = { handle: (ch, fn) => handlers.set(ch, fn), on: () => {} };
   const logs = [];
