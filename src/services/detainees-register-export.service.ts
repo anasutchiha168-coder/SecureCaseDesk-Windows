@@ -53,13 +53,13 @@ export async function generateRegisterExport(session: Session | null | undefined
   try {
     if (format === 'xlsx') {
       target.create();
-      target.write(renderRegisterXlsx({ rows, day, createdAt: now }));
+      target.writeSync(renderRegisterXlsx({ rows, day, createdAt: now })); // SDK 58: write() غير متزامنة
     } else {
       const printed = await Print.printToFileAsync({ html: renderRegisterHtml(buildDayRegister(rows, day)), width: 842, height: 595 });
       const src = new File(printed.uri);
       const out = await src.bytes();
       target.create();
-      target.write(out);
+      target.writeSync(out);
       try { if (src.exists) src.delete(); } catch { /* الأصل في الكاش */ }
     }
     const bytes = await target.bytes();

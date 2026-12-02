@@ -131,7 +131,7 @@ export async function saveMemoPdfToDevice(session: Session | null | undefined, m
   const { bytes, name } = await buildPdf(l);
   try {
     const out = target.createFile(name, 'application/pdf');
-    out.write(bytes);
+    out.writeSync(bytes);
     const back = await out.bytes();
     if (back.length !== bytes.length) { try { out.delete(); } catch { /* لا شيء */ } throw new MemoExportError('SAVE_FAILED'); }
     return name;

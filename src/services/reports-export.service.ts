@@ -88,7 +88,7 @@ export async function saveReportToDevice(session: Session | null | undefined, re
     exportAuditEvent('save', def, { format, documentNumber: report.documentNumber, sizeBytes: bytes.length, sha256: report.sha256 }), true);
 
   const out = target.createFile(report.fileName, REPORT_MIME[format]);
-  out.write(bytes);
+  out.writeSync(bytes);
   const back = await out.bytes();
   if (back.length !== bytes.length) { try { out.delete(); } catch { /* لا شيء */ } throw new ExportError('SAVE_FAILED'); }
   return report.fileName;

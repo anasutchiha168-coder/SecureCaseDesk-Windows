@@ -99,7 +99,7 @@ async function renderPdfTo(target: File, html: string): Promise<void> {
   const bytes = await stage('write', async () => await src.bytes());
   await stage('write', () => {
     if (!target.exists) target.create();
-    target.write(bytes);
+    target.writeSync(bytes);
   });
   try { if (src.exists) src.delete(); } catch { /* الأصل في الكاش؛ لا يؤثر */ }
 }
@@ -130,7 +130,7 @@ export async function generateReport(
       await renderPdfTo(target, renderReportHtml(doc));
     } else {
       const out = await stage('render', () => (format === 'docx' ? renderReportDocx(doc) : format === 'xlsx' ? renderReportXlsx(doc) : renderReportTxt(doc)));
-      await stage('write', () => { target.create(); target.write(out); });
+      await stage('write', () => { target.create(); target.writeSync(out); });
     }
     const bytes = await stage('verify', async () => {
       const b = await target.bytes();
