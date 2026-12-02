@@ -42,3 +42,7 @@ src/modules/audit/audit-labels.ts
 app.json
 
 src/context/AuthContext.tsx
+src/services/memo-export.service.ts
+src/services/reports-export.service.ts
+src/services/reports.service.ts
+tsconfig.json
