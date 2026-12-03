@@ -22,7 +22,8 @@ import {
 } from '@/services/memos.service';
 import { listCaseOptions } from '@/services/cases.service';
 import AttachmentsPanel from '@/components/attachments/AttachmentsPanel';
-import { ChainInput } from '@/components/ui/Kit';
+import { ChainInput, FilterChips } from '@/components/ui/Kit';
+import { parseDocMeta, serializeDocMeta, ccFromText, MEMO_DOC_KINDS, DEFAULT_CLOSING, type MemoDocKind } from '@/modules/memos/memo-meta';
 import { shareMemoPdf, saveMemoPdfToDevice, printMemo, MemoExportError, MEMO_EXPORT_MESSAGES } from '@/services/memo-export.service';
 import {
   Screen, PageHeader, IconBtn, Card, Pill, MetaItem, StatStrip, SearchField, FilterChips, Btn, Field, SelectField,
@@ -65,6 +66,7 @@ const MemoCard = React.memo(function MemoCard({ item, typeName, caseNumber, inde
         </View>
         <Text style={[Type.h2, { color: Colors.textPrimary, textAlign: 'right', marginTop: 2 }]} numberOfLines={2}>{item.subject}</Text>
         <View style={{ flexDirection: ROW, flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+          <Pill label={parseDocMeta(item.doc_meta).kind} color={Palette.cyan} icon={FileText} />
           <Pill label={typeName} color={Palette.purple} icon={Tag} />
           {caseNumber ? <Pill label={'قضية ' + caseNumber} color={Palette.blue} icon={Link2} /> : null}
         </View>
@@ -83,15 +85,27 @@ const MemoCard = React.memo(function MemoCard({ item, typeName, caseNumber, inde
 
 /* ───────────── ورقة الخطاب الرسمي ───────────── */
 function LetterPaper({ memo, typeName, caseNumber }: { memo: MemoItem; typeName: string; caseNumber: string | null }) {
-  void typeName; // النوع لا يظهر في الورقة الرسمية (يبقى في المعلومات).
+  void typeName; // النوع (التصنيف) لا يظهر في الورقة الرسمية (يبقى في المعلومات).
+  const meta = parseDocMeta(memo.doc_meta);
+  const isCable = meta.kind === 'برقية';
   const d = new Date(memo.memo_date);
   const dateText = d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + 'م';
+  const closing = meta.closing || DEFAULT_CLOSING[meta.kind];
+  const fieldRow = (label: string, value: string, key: string) => (
+    <View key={key} style={L.fdRow}>
+      <Text style={L.fdLabel}>{label}</Text>
+      <Text style={[L.fdValue, value ? null : L.fdEmpty]}>{value}</Text>
+    </View>
+  );
+  const trkCell = (t: string, flex: number, extra?: object) => (
+    <View style={[L.trkCell, { flex }, extra]}><Text style={L.trkTxt}>{t}</Text></View>
+  );
   return (
     <View style={L.paper}>
       <View style={{ flexDirection: ROW, alignItems: 'flex-start', paddingTop: 16 }}>
         <View style={L.hdSide}>
-          {[Identity.republic, Identity.ministry, Identity.criminalDept, Identity.governorateFull].map((t) => (
-            <Text key={t} style={L.hdOrg}>{t}</Text>
+          {[Identity.republic, Identity.ministry, Identity.orgLine3, Identity.orgLine4].map((t, i) => (
+            <Text key={t} style={[L.hdOrg, i < 2 ? { fontSize: 13 } : null]}>{t}</Text>
           ))}
         </View>
         <View style={L.hdMid}>
@@ -105,20 +119,71 @@ function LetterPaper({ memo, typeName, caseNumber }: { memo: MemoItem; typeName:
       </View>
       <View style={L.rule} />
 
-      <Text style={L.rcpt}>الأخوة / {memo.recipient_organization}</Text>
-      <Text style={L.rcpt}>المحترم</Text>
-      <Text style={L.greet}>تحية طيبة ... وبعد :-</Text>
-      <Text style={L.subject}>الموضوع : {memo.subject}</Text>
+      <View style={{ flexDirection: ROW, alignItems: 'center', marginTop: 8 }}>
+        <View style={{ flex: 1 }} />
+        <Text style={L.docTitle}>({meta.kind})</Text>
+        <View style={[L.secBox, { flex: 1 }]}>
+          <Text style={L.secTxt}>درجة السرية / {meta.secrecy}</Text>
+          <Text style={L.secTxt}>المرجع / {meta.reference}</Text>
+        </View>
+      </View>
+
+      {isCable ? (
+        <View style={{ marginTop: 10 }}>
+          {fieldRow('من /', meta.from, 'from')}
+          {fieldRow('إلى /', memo.recipient_organization, 'to')}
+          {meta.cc.map((c, i) => fieldRow('مكرر /', c, 'cc' + i))}
+        </View>
+      ) : (
+        <>
+          {meta.from || meta.cc.length ? (
+            <View style={{ marginTop: 10 }}>
+              {meta.from ? fieldRow('من /', meta.from, 'from') : null}
+              {meta.cc.map((c, i) => fieldRow('مكرر /', c, 'cc' + i))}
+            </View>
+          ) : null}
+          <Text style={L.rcpt}>الأخوة / {memo.recipient_organization}</Text>
+          <Text style={L.rcpt}>المحترم</Text>
+          <Text style={L.greet}>تحية طيبة ... وبعد :-</Text>
+          <Text style={L.subject}>الموضوع : {memo.subject}</Text>
+        </>
+      )}
       {caseNumber ? <Text style={L.lineValue}>مرتبطة بالقضية رقم : {caseNumber}</Text> : null}
 
-      <Text style={L.body}>{memo.body || 'لا يوجد نص مُدخل لهذه المذكرة.'}</Text>
-      <Text style={L.greet}>وتقبلوا خالص تحياتنا ،،،</Text>
+      <Text style={L.body}>{memo.body || 'لا يوجد نص مُدخل لهذا المستند.'}</Text>
+      <Text style={L.greet}>{closing}</Text>
 
-      <View style={L.signBox}>
-        <Text style={L.signTitle}>{Identity.memoDirectorTitle}</Text>
-        <Text style={L.signTitle}>{Identity.memoDirectorName}</Text>
-        <View style={{ height: 70 }} />
+      <View style={{ flexDirection: ROW, marginTop: 14 }}>
+        <View style={L.signCol}>
+          <Text style={L.signTitle}>{Identity.memoDirectorTitle}</Text>
+          <Text style={L.signTitle}>{Identity.memoDirectorName}</Text>
+          <View style={{ height: 70 }} />
+        </View>
+        <View style={L.signCol}>
+          {meta.signer2Title || meta.signer2Name ? (
+            <>
+              <Text style={L.signTitle}>{meta.signer2Title}</Text>
+              <Text style={L.signTitle}>{meta.signer2Name}</Text>
+              <View style={{ height: 70 }} />
+            </>
+          ) : null}
+        </View>
       </View>
+
+      {isCable ? (
+        <View style={L.trk}>
+          <View style={{ flexDirection: ROW }}>
+            {trkCell('الوقت', 2)}{trkCell('الرقم', 2)}{trkCell('التاريخ', 1)}{trkCell('استلام البرقية لدى العمليات', 3)}
+          </View>
+          <View style={{ flexDirection: ROW }}>
+            {trkCell('استلام', 1)}{trkCell('إرسال', 1)}{trkCell('المرسل', 1)}{trkCell('المستلم', 1)}{trkCell('', 1)}
+            {trkCell('الوقت', 1)}{trkCell('التاريخ', 1)}{trkCell('التوقيع', 1)}
+          </View>
+          <View style={{ flexDirection: ROW }}>
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <React.Fragment key={'f' + i}>{trkCell('', 1, { height: 26 })}</React.Fragment>)}
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -295,6 +360,15 @@ export default function MemosScreen() {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [selectedType, setSelectedType] = useState<MemoTypeItem | null>(null);
+  // SECURECASEDESK_MEMO_DOCMETA: نوع المستند (برقية/مذكرة) وحقوله الإضافية
+  const [docKind, setDocKind] = useState<MemoDocKind>('مذكرة');
+  const [fromParty, setFromParty] = useState('');
+  const [ccText, setCcText] = useState('');
+  const [closingText, setClosingText] = useState('');
+  const [secrecy, setSecrecy] = useState('');
+  const [reference, setReference] = useState('');
+  const [signer2Title, setSigner2Title] = useState('');
+  const [signer2Name, setSigner2Name] = useState('');
   const [selectedCase, setSelectedCase] = useState<CaseOption | null>(null);
 
   const today = new Date();
@@ -364,6 +438,8 @@ export default function MemosScreen() {
     setRecipientOrg('');
     setSubject('');
     setBody('');
+    setDocKind('مذكرة'); setFromParty(''); setCcText(''); setClosingText('');
+    setSecrecy(''); setReference(''); setSigner2Title(''); setSigner2Name('');
     setSelectedType(null);
     setSelectedCase(null);
     setPrefillNote(null);
@@ -444,6 +520,10 @@ export default function MemosScreen() {
         subject: trimmedSubject,
         body,
         linkedCaseId: selectedCase?.id ?? null,
+        docMeta: serializeDocMeta({
+          kind: docKind, from: fromParty, cc: ccFromText(ccText), closing: closingText,
+          secrecy, reference, signer2Title, signer2Name,
+        }),
       });
       setModalVisible(false); resetForm(); await loadMemos();
     } catch (error) {
@@ -615,6 +695,10 @@ export default function MemosScreen() {
             <Text style={[Type.body, { color: Palette.gold, flex: 1, textAlign: 'right', fontFamily: 'Cairo_600SemiBold' }]}>{prefillNote}</Text>
           </View>
         ) : null}
+        <Text style={[Type.caption, { color: Colors.textSecondary, textAlign: 'right', marginBottom: 6 }]}>نوع المستند *</Text>
+        <View style={{ marginHorizontal: -18, marginBottom: 14 }}>
+          <FilterChips<MemoDocKind> options={MEMO_DOC_KINDS.map((k) => ({ key: k, label: k, color: Palette.cyan }))} value={docKind} onChange={(k) => { if (!saving) setDocKind(k); }} />
+        </View>
         <Field label="رقم المذكرة *" value={memoNumber} onChangeText={setMemoNumber} editable={!saving} placeholder="مثال: 2025/001" />
         <SelectField label="نوع المذكرة *" value={selectedType?.name} placeholder="اختر نوع المذكرة" onPress={() => setTypePickerVisible(true)} disabled={saving} />
 
@@ -628,9 +712,16 @@ export default function MemosScreen() {
             value={yearStr} onChangeText={setYearStr} maxLength={4} editable={!saving} />
         </View>
 
-        <Field label="الجهة المرسل إليها *" value={recipientOrg} onChangeText={setRecipientOrg} editable={!saving} />
+        <Field label="من" value={fromParty} onChangeText={setFromParty} editable={!saving} />
+        <Field label={docKind === 'برقية' ? 'إلى (الجهة المرسل إليها) *' : 'الجهة المرسل إليها *'} value={recipientOrg} onChangeText={setRecipientOrg} editable={!saving} />
+        <Field label="مكرر (جهة في كل سطر)" value={ccText} onChangeText={setCcText} editable={!saving} multiline style={{ height: 80 }} />
         <Field label="الموضوع *" value={subject} onChangeText={setSubject} editable={!saving} />
-        <Field label="نص المذكرة" value={body} onChangeText={setBody} editable={!saving} multiline style={{ height: 140 }} />
+        <Field label={docKind === 'برقية' ? 'نص البرقية' : 'نص المذكرة'} value={body} onChangeText={setBody} editable={!saving} multiline style={{ height: 140 }} />
+        <Field label={'العبارة الختامية (فارغ = ' + DEFAULT_CLOSING[docKind].replace(/[ ،]+$/, '') + ')'} value={closingText} onChangeText={setClosingText} editable={!saving} />
+        <Field label="درجة السرية" value={secrecy} onChangeText={setSecrecy} editable={!saving} />
+        <Field label="المرجع" value={reference} onChangeText={setReference} editable={!saving} />
+        <Field label="موقّع ثانٍ — المنصب (اختياري)" value={signer2Title} onChangeText={setSigner2Title} editable={!saving} />
+        <Field label="موقّع ثانٍ — الاسم (اختياري)" value={signer2Name} onChangeText={setSigner2Name} editable={!saving} />
         <SelectField label="ربط بقضية" value={selectedCase ? selectedCase.case_number + ' - ' + selectedCase.title : null} placeholder="ربط بقضية (اختياري)" onPress={() => { void loadCaseOptions(); setCasePickerVisible(true); }} disabled={saving} />
       </Sheet>
 
@@ -714,5 +805,16 @@ const L = StyleSheet.create({
   subject: { marginTop: 10, fontFamily: 'Cairo_800ExtraBold', fontSize: 15, lineHeight: 26, color: INK, textAlign: 'right', textDecorationLine: 'underline' },
   body: { marginTop: 12, fontFamily: 'Cairo_500Medium', fontSize: 15, lineHeight: 30, color: INK, textAlign: 'right' },
   signBox: { marginTop: 18, width: 170, alignItems: 'center', alignSelf: 'flex-end' },
+  docTitle: { flex: 1, fontFamily: 'Cairo_800ExtraBold', fontSize: 20, lineHeight: 32, color: INK, textAlign: 'center' },
+  secBox: { borderWidth: 1.2, borderColor: '#111', paddingHorizontal: 8, paddingVertical: 4 },
+  secTxt: { fontFamily: 'Cairo_700Bold', fontSize: 11, lineHeight: 20, color: INK, textAlign: 'right' },
+  fdRow: { flexDirection: ROW, alignItems: 'flex-start', marginTop: 2 },
+  fdLabel: { width: 54, fontFamily: 'Cairo_800ExtraBold', fontSize: 13, lineHeight: 24, color: INK, textAlign: 'right' },
+  fdValue: { flex: 1, fontFamily: 'Cairo_700Bold', fontSize: 13, lineHeight: 24, color: INK, textAlign: 'right' },
+  fdEmpty: { borderBottomWidth: 1, borderStyle: 'dotted', borderColor: '#555', height: 24 },
+  signCol: { flex: 1, alignItems: 'center' },
+  trk: { marginTop: 18, borderWidth: 0.8, borderColor: '#222' },
+  trkCell: { borderWidth: 0.5, borderColor: '#222', alignItems: 'center', justifyContent: 'center', paddingVertical: 3, minHeight: 22 },
+  trkTxt: { fontFamily: 'Cairo_700Bold', fontSize: 8.5, color: INK, textAlign: 'center' },
   signTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14, lineHeight: 24, color: INK, textAlign: 'center' },
 });

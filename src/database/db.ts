@@ -268,6 +268,12 @@ export async function initDatabase() {
     );
   `);
 
+  // SECURECASEDESK_MEMO_DOCMETA: عمود اختياري واحد لبيانات البرقية/المذكرة (JSON). إضافة فقط، بلا حذف ولا تعديل للبيانات الحالية.
+  const memoColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(memos)');
+  if (!memoColumns.some((c) => c.name === 'doc_meta')) {
+    await database.execAsync('ALTER TABLE memos ADD COLUMN doc_meta TEXT;');
+  }
+
   // ===== المرحلة 5: إدارة المحتجزين وسجل الحركات =====
 
   await database.execAsync(`

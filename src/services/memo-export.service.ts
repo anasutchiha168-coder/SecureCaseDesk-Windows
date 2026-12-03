@@ -38,10 +38,10 @@ async function loadMemo(session: Session | null | undefined, memoId: string): Pr
   if (!u || Number(u.is_active) !== 1) throw new ForbiddenError('memos.view');
   const m = await db.getFirstAsync<{
     id: string; memo_number: string; memo_date: number; recipient_organization: string; subject: string;
-    body: string | null; linked_case_id: string | null; status: string; type_name: string | null;
+    body: string | null; linked_case_id: string | null; status: string; type_name: string | null; doc_meta: string | null;
   }>(
     `SELECT m.id, m.memo_number, m.memo_date, m.recipient_organization, m.subject, m.body, m.linked_case_id, m.status,
-            t.name AS type_name
+            t.name AS type_name, m.doc_meta AS doc_meta
      FROM memos m LEFT JOIN memo_types t ON t.id = m.memo_type_id WHERE m.id = ?`, [memoId]);
   if (!m) throw new MemoExportError('NOT_FOUND');
 
@@ -60,7 +60,7 @@ async function loadMemo(session: Session | null | undefined, memoId: string): Pr
     id: m.id,
     input: {
       memoNumber: m.memo_number, memoDate: m.memo_date, typeName: m.type_name ?? '—', recipient: m.recipient_organization,
-      subject: m.subject, body: m.body, caseNumber, status: m.status,
+      subject: m.subject, body: m.body, caseNumber, status: m.status, docMeta: m.doc_meta,
     },
   };
 }

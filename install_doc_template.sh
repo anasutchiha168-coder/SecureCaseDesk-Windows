@@ -28,7 +28,7 @@ rollback() {
 die() { printf "${R}✗ $1${N}\n"; rollback; exit 1; }
 ok()  { printf "${G}✓ $1${N}\n"; }
 step(){ printf "\n${Y}══ $1 ══${N}\n"; }
-run_tests() { $TSX --tsconfig tests/tsconfig.json --test "$@" 2>&1 | tee "$BK/last-test.log" | grep -E "^# (tests|pass|fail)|^not ok|^    not ok" | grep -v "# TODO" ; grep -q "^# fail 0" "$BK/last-test.log"; }
+run_tests() { $TSX --tsconfig tests/tsconfig.json --test --test-reporter=tap "$@" 2>&1 | tee "$BK/last-test.log" | grep -E "^# (tests|pass|fail)|^not ok|^    not ok" | grep -v "# TODO" ; grep -q "^# fail 0" "$BK/last-test.log"; }
 apply_patch() { git apply --whitespace=nowarn "$1" 2>"$BK/apply.err" || { cat "$BK/apply.err"; return 1; }; }
 
 # خط أساس أخطاء TypeScript قبل أي تعديل (للمقارنة لاحقاً)
@@ -214,22 +214,6 @@ describe('ترحيل قاعدة البيانات (SQLite حقيقية)', () => {
 __SCD_FILE_A2__
 
 cat > "$BK/a.diff" <<'__SCD_PATCH_A__'
-diff --git a/src/constants/identity.ts b/src/constants/identity.ts
-index c794892..6a1d93b 100644
---- a/src/constants/identity.ts
-+++ b/src/constants/identity.ts
-@@ -8,8 +8,10 @@ export const Identity = {
-   republic: 'الجمهورية اليمنية',
-   criminalDept: 'إدارة البحث الجنائي',
-   governorateFull: 'محافظة حجة',
-+  // ترويسة البرقية/المذكرة الرسمية (النموذج المرجعي) — بالترتيب من الأعلى إلى الأسفل في الجهة اليمنى.
-+  docHeaderLines: ['الجمهورية اليمنية', 'وزارة الداخلية', 'إدارة عام أمن م/ حجة', 'المباحث الجنائية م/ حجة'],
-   bismillah: 'بسم الله الرحمن الرحيم',
--  memoDirectorTitle: 'مدير البحث الجنائي',
-+  memoDirectorTitle: 'مدير البحث الجنائي / حجة',
-   memoDirectorName: 'محمد المدومي',
-   fullHeader: `وزارة الداخلية\nإدارة المباحث الجنائية\nم/ حجة`,
-   loginTitle: 'نظام إدارة القضايا الأمنية',
 diff --git a/src/database/audit-schema.ts b/src/database/audit-schema.ts
 index 4222809..970fbbc 100644
 --- a/src/database/audit-schema.ts

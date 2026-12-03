@@ -16,6 +16,7 @@ export interface MemoItem {
   created_by: string;
   created_at: number;
   updated_at: number;
+  doc_meta?: string | null; // SECURECASEDESK_MEMO_DOCMETA: JSON (النوع: برقية/مذكرة، من، مكرر، ...)
 }
 
 export interface MemoTypeItem {
@@ -31,6 +32,7 @@ export interface NewMemoInput {
   subject: string;
   body: string;
   linkedCaseId: string | null;
+  docMeta?: string | null;
 }
 
 export class DuplicateMemoError extends Error {
@@ -92,7 +94,7 @@ export async function insertMemo(
     );
     if (existing) throw new DuplicateMemoError(input.memoNumber);
     await db.runAsync(
-      'INSERT INTO memos (id, memo_number, memo_type_id, memo_date, recipient_organization, subject, body, linked_case_id, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO memos (id, memo_number, memo_type_id, memo_date, recipient_organization, subject, body, linked_case_id, status, created_by, created_at, updated_at, doc_meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         id,
         input.memoNumber,
@@ -106,6 +108,7 @@ export async function insertMemo(
         s.userId,
         now,
         now,
+        input.docMeta ?? null,
       ]
     );
   });
