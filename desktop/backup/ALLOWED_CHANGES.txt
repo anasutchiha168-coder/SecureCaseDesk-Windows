@@ -51,3 +51,4 @@ src/constants/identity.ts
 src/app/(tabs)/memos.tsx
 tests/export-formats.test.ts
 .github/workflows/apk-direct.yml
+src/services/memos.service.ts
