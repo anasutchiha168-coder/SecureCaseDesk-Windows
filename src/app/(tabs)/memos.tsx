@@ -22,11 +22,10 @@ import {
 } from '@/services/memos.service';
 import { listCaseOptions } from '@/services/cases.service';
 import AttachmentsPanel from '@/components/attachments/AttachmentsPanel';
-import { ChainInput, FilterChips } from '@/components/ui/Kit';
 import { parseDocMeta, serializeDocMeta, ccFromText, MEMO_DOC_KINDS, DEFAULT_CLOSING, type MemoDocKind } from '@/modules/memos/memo-meta';
 import { shareMemoPdf, saveMemoPdfToDevice, printMemo, MemoExportError, MEMO_EXPORT_MESSAGES } from '@/services/memo-export.service';
 import {
-  Screen, PageHeader, IconBtn, Card, Pill, MetaItem, StatStrip, SearchField, FilterChips, Btn, Field, SelectField,
+  Screen, PageHeader, IconBtn, Card, Pill, MetaItem, StatStrip, SearchField, FilterChips, ChainInput, Btn, Field, SelectField,
   Sheet, ListSkeleton, SectionTitle, type MiniStat, type ChipOpt,
 } from '@/components/ui/Kit';
 import { EmptyState, ErrorState } from '@/components/ui/States';
