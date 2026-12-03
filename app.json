@@ -2,7 +2,7 @@
   "expo": {
     "name": "SecureCaseDesk",
     "slug": "securecasedesk",
-    "version": "2.2.3",
+    "version": "2.2.4",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": "securecasedesk",
@@ -19,7 +19,7 @@
         "backgroundColor": "#000000"
       },
       "allowBackup": false,
-      "versionCode": 20203
+      "versionCode": 20204
     },
     "plugins": [
       "expo-router",
