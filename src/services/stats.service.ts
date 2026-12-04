@@ -21,8 +21,8 @@ export async function getDashboardStats(
   if (can(s.role, 'cases.view')) {
     const cf = caseScopeSql(scope, 'department_id');
     const open = await db.getFirstAsync<{ count: number }>(
-      'SELECT COUNT(*) AS count FROM cases WHERE ' + cf.sql + ' AND status NOT IN (?, ?)',
-      [...cf.args, 'مغلقة', 'مؤرشفة']
+      'SELECT COUNT(*) AS count FROM cases WHERE ' + cf.sql + ' AND status NOT IN (?, ?, ?)',
+      [...cf.args, 'مغلقة', 'مؤرشفة', 'متصالح عليها']
     );
     const inv = await db.getFirstAsync<{ count: number }>(
       'SELECT COUNT(*) AS count FROM cases WHERE ' + cf.sql + ' AND status = ?',

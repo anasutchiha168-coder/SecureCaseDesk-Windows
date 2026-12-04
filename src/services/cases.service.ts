@@ -2,6 +2,7 @@ import * as Crypto from 'expo-crypto';
 import { getDb } from '@/database/db';
 import { requirePerm, ForbiddenError, type Session } from '@/security/guard';
 import { resolveCaseScope, caseScopeSql } from '@/security/case-scope'; // SECURECASEDESK_FIX_L1_G1_G2
+import { queryCases, getCaseById, caseStatusCounts } from '@/modules/cases/cases-query';
 
 export interface CaseItem {
   id: string;
@@ -19,6 +20,18 @@ export interface CaseItem {
   created_by: string;
   created_at: number;
   updated_at: number;
+  // CASES_V2 (قد تكون null في القضايا القديمة)
+  settlement_date: number | null;
+  settlement_parties: string | null;
+  settlement_notes: string | null;
+  outgoing_entity: string | null;
+  outgoing_number: string | null;
+  outgoing_date: number | null;
+  outgoing_subject: string | null;
+  incoming_entity: string | null;
+  incoming_number: string | null;
+  incoming_date: number | null;
+  incoming_subject: string | null;
 }
 
 export interface CaseOption {
@@ -48,26 +61,23 @@ export class DuplicateCaseError extends Error {
 
 const DEFAULT_STATUS = 'جديدة';
 
+// status: حالة بعينها أو 'open' (غير المنتهية) أو 'closed_all' (المنتهية) أو 'all'. التصفية في قاعدة البيانات نفسها.
 export async function listCases(
   session: Session | null | undefined,
   query: string = '',
-  includeArchived: boolean = false
+  includeArchived: boolean = false,
+  status: string = 'all'
 ): Promise<CaseItem[]> {
-  const s = requirePerm(session, 'cases.view'); // قبل أي لمس لقاعدة البيانات
   const db = await getDb();
-  const scope = await resolveCaseScope(db, s); // L1: المحقق يرى قضايا قسمه فقط
-  const f0 = caseScopeSql(scope, 'department_id');
-  // الأرشفة: المؤرشفة تُخفى افتراضياً (لا حذف).
-  const f = includeArchived ? f0 : { sql: f0.sql + " AND status <> 'مؤرشفة'", args: f0.args };
-  const q = query.trim();
-  if (q) {
-    const like = '%' + q + '%';
-    return db.getAllAsync<CaseItem>(
-      'SELECT * FROM cases WHERE ' + f.sql + ' AND (case_number LIKE ? OR title LIKE ?) ORDER BY created_at DESC',
-      [...f.args, like, like]
-    );
-  }
-  return db.getAllAsync<CaseItem>('SELECT * FROM cases WHERE ' + f.sql + ' ORDER BY created_at DESC', f.args);
+  return queryCases<CaseItem>(db, session, { query, includeArchived, status }); // يفحص الصلاحية والنطاق قبل أي قراءة
+}
+
+export async function getCase(session: Session | null | undefined, id: string): Promise<CaseItem | null> {
+  return getCaseById<CaseItem>(await getDb(), session, id);
+}
+
+export async function getCaseCounts(session: Session | null | undefined, query: string = ''): Promise<Record<string, number>> {
+  return caseStatusCounts(await getDb(), session, query);
 }
 
 // لقائمة ربط المذكرات بالقضايا: يتطلب صلاحية عرض القضايا ويلتزم بنطاق القسم
@@ -87,7 +97,7 @@ export async function insertCase(
   session: Session | null | undefined,
   input: NewCaseInput
 ): Promise<string> {
-  const s = requirePerm(session, 'cases.manage');
+  const s = requirePerm(session, 'cases.add');
   const db = await getDb();
   // L1: المحقق لا يسجّل قضية إلا في قسمه، ومن لا قسم له لا يسجّل شيئاً
   const scope = await resolveCaseScope(db, s);
@@ -145,4 +155,17 @@ export async function listDepartmentOptions(
   return db.getAllAsync<DepartmentOption>(
     'SELECT id, name FROM departments WHERE is_active = 1 AND ' + f.sql + ' ORDER BY name ASC', f.args
   );
+}
+
+// أسماء المستخدمين لمعرّفات محددة (لعرض الضابط المسؤول). تتطلب صلاحية عرض القضايا وتُرجع الأسماء المطلوبة فقط.
+export async function getUserNames(session: Session | null | undefined, ids: string[]): Promise<Record<string, string>> {
+  requirePerm(session, 'cases.view');
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (uniq.length === 0) return {};
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string; username: string }>(
+    'SELECT id, username FROM users WHERE id IN (' + uniq.map(() => '?').join(',') + ')', uniq);
+  const out: Record<string, string> = {};
+  for (const r of rows) out[r.id] = r.username;
+  return out;
 }

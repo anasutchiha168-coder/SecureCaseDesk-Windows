@@ -17,7 +17,10 @@ const AUDIT_TABLE_FIELDS: Record<string, string[]> = {
     'case_number', 'title', 'complainant', 'suspects',
     'case_type', 'department_id', 'officer_id',
     'registration_date', 'incident_location',
-    'incident_details', 'status', 'created_by'
+    'incident_details', 'status', 'created_by',
+    'settlement_date', 'settlement_parties', 'settlement_notes',
+    'outgoing_entity', 'outgoing_number', 'outgoing_date', 'outgoing_subject',
+    'incoming_entity', 'incoming_number', 'incoming_date', 'incoming_subject'
   ],
   memos: [
     'memo_number', 'memo_type_id', 'memo_date',

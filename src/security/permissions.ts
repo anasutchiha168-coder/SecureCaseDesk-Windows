@@ -6,6 +6,10 @@ export type Permission =
   | 'dashboard.view'
   | 'cases.view'
   | 'cases.manage'
+  | 'cases.add'
+  | 'cases.edit'
+  | 'cases.status'
+  | 'cases.refer'
   | 'memos.view'
   | 'memos.manage'
   | 'detainees.view'
@@ -36,12 +40,13 @@ export const ROLES: { key: Role; label: string; description: string }[] = [
 // ملاحظة: صلاحيات المحقق والمشاهد مؤقتة وتحاكي ما يعمل الآن، وستُراجع في المرحلة 7.
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: [
-    'dashboard.view', 'cases.view', 'cases.manage', 'memos.view', 'memos.manage',
+    'dashboard.view', 'cases.view', 'cases.manage', 'cases.add', 'cases.edit', 'cases.status', 'cases.refer', 'memos.view', 'memos.manage',
     'detainees.view', 'detainees.manage', 'detainees.correct', 'users.manage', 'attachments.admin',
     'audit.view', 'audit.verify', 'audit.sync', 'backup.manage', 'ai.use', 'ai.manage',
   ],
   investigator: [
-    'dashboard.view', 'cases.view', 'cases.manage', 'memos.view', 'memos.manage', 'detainees.view', 'ai.use',
+    'dashboard.view', 'cases.view', 'cases.manage', 'cases.add', 'cases.edit', 'cases.status', 'cases.refer',
+    'memos.view', 'memos.manage', 'detainees.view', 'ai.use',
   ],
   viewer: ['dashboard.view', 'cases.view', 'memos.view', 'detainees.view', 'ai.use'],
   detention_viewer: ['dashboard.view', 'detainees.view'],

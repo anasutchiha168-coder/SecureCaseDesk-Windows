@@ -5,6 +5,7 @@ import { View, Text, FlatList, Alert, Pressable } from 'react-native';
 import {
   FolderOpen, FolderPlus, FolderCheck, AlertTriangle, Layers, Building2, Tag, CalendarDays, RefreshCw,
   UserRound, MapPin, ArrowUpDown, History, Paperclip, Check, Pencil, ArrowRightLeft, Archive, ArchiveRestore, UserCog,
+  Users, Inbox, ArrowUpRight, FileText,
 } from 'lucide-react-native';
 import { Colors, Palette, Type } from '@/constants/theme';
 import { ROW } from '@/constants/rtl';
@@ -12,9 +13,10 @@ import { AttachmentsButton } from '@/components/attachments/AttachmentsSheet';
 import { useAuth } from '@/context/AuthContext';
 import { can } from '@/security/permissions';
 import { ForbiddenError, type Session } from '@/security/guard';
-import { listCases, listDepartmentOptions, insertCase, DuplicateCaseError, type CaseItem } from '@/services/cases.service';
+import { listCases, getCase, getCaseCounts, getUserNames, listDepartmentOptions, insertCase, DuplicateCaseError, type CaseItem } from '@/services/cases.service';
+import { EditCaseSheet, StatusSheet, SettlementSheet, ReferSheet, statusColor } from '@/components/cases/CaseActionSheets';
 import { getCaseHistory, type CaseHistoryItem } from '@/services/cases-actions.service';
-import { CASE_STATUSES, ARCHIVED_STATUS, CLOSED_STATUSES } from '@/modules/cases/cases-actions';
+import { ARCHIVED_STATUS, CLOSED_STATUSES, SETTLED_STATUS, isoDate } from '@/modules/cases/cases-actions';
 import {
   Screen, PageHeader, IconBtn, Card, Pill, MetaItem, StatStrip, SearchField, FilterChips, Btn, Field, SelectField,
   Sheet, ListSkeleton, SectionTitle, type MiniStat, type ChipOpt,
@@ -25,19 +27,11 @@ import { FadeIn } from '@/components/ui/Motion';
 
 interface DepartmentItem { id: string; name: string }
 type SortMode = 'newest' | 'oldest' | 'number';
-type DetailTab = 'overview' | 'people' | 'history' | 'files';
 
 const SORT_LABEL: Record<SortMode, string> = { newest: 'الأحدث تحديثاً', oldest: 'الأقدم', number: 'رقم القضية' };
 const NEXT_SORT: Record<SortMode, SortMode> = { newest: 'oldest', oldest: 'number', number: 'newest' };
 
-function statusColor(status: string): string {
-  if (status === 'قيد التحقيق') return Palette.red;
-  if (status === 'محالة') return Palette.purple;
-  if (status === 'مغلقة') return Palette.green;
-  if (status === ARCHIVED_STATUS) return Colors.textMuted;
-  return Palette.blue; // جديدة
-}
-
+const fmtDay = (ms: number | null | undefined) => { const d = isoDate(ms); return d ? d.split('-').join('/') : '—'; }; // تواريخ الصلح والصادر والوارد (يوم فقط، بلا انزياح منطقة زمنية)
 const fmtDate = (ts: number | null | undefined) =>
   ts ? new Date(ts).toLocaleDateString('ar-YE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 const fmtDateTime = (ts: number) =>
@@ -47,7 +41,10 @@ const fmtDateTime = (ts: number) =>
 const FIELD_LABEL: Record<string, string> = {
   title: 'العنوان', complainant: 'المُبلغ / المجني عليه', suspects: 'المشتبه بهم', case_type: 'نوع القضية',
   incident_location: 'موقع الحادث', incident_details: 'تفاصيل الواقعة', status: 'الحالة',
-  officer_id: 'المسؤول عن القضية', department_id: 'القسم',
+  officer_id: 'المسؤول عن القضية', department_id: 'القسم', case_number: 'رقم القضية',
+  settlement_date: 'تاريخ الصلح', settlement_parties: 'أطراف الصلح', settlement_notes: 'ملاحظات الصلح',
+  outgoing_entity: 'جهة الصادر', outgoing_number: 'رقم الصادر', outgoing_date: 'تاريخ الصادر', outgoing_subject: 'موضوع الصادر',
+  incoming_entity: 'جهة الوارد', incoming_number: 'رقم الوارد', incoming_date: 'تاريخ الوارد', incoming_subject: 'موضوع الوارد',
 };
 const ACTION_LOOK: Record<string, { label: string; icon: React.ElementType; color: string }> = {
   update: { label: 'تعديل بيانات', icon: Pencil, color: Palette.gold },
@@ -56,6 +53,7 @@ const ACTION_LOOK: Record<string, { label: string; icon: React.ElementType; colo
   unarchive: { label: 'إلغاء الأرشفة', icon: ArchiveRestore, color: Palette.green },
   assign: { label: 'إسناد', icon: UserCog, color: Palette.purple },
   transfer: { label: 'نقل بين الأقسام', icon: ArrowRightLeft, color: Palette.blue },
+  refer: { label: 'إحالة إلى ضابط آخر', icon: UserCog, color: Palette.cyan },
 };
 
 /* ───────────── بطاقة القضية ───────────── */
@@ -87,13 +85,22 @@ const CaseCard = React.memo(function CaseCard({ item, dept, index, onOpen }: { i
 });
 
 /* ───────────── تفاصيل القضية ───────────── */
-function CaseDetails({ item, dept, session, onClose }: { item: CaseItem | null; dept: string; session: Session | null; onClose: () => void }) {
+type DetailTab = 'overview' | 'people' | 'docs' | 'history' | 'files';
+type CaseAction = 'edit' | 'status' | 'settlement' | 'refer';
+const Row = ({ children }: { children: React.ReactNode }) => <View style={{ flexDirection: ROW, flexWrap: 'wrap', rowGap: 12, columnGap: 12 }}>{children}</View>;
+
+function CaseDetails({ item, dept, officerName, session, canEdit, canStatus, canRefer, historyVersion, onAction, onClose }: {
+  item: CaseItem | null; dept: string; officerName: string; session: Session | null;
+  canEdit: boolean; canStatus: boolean; canRefer: boolean; historyVersion: number;
+  onAction: (a: CaseAction) => void; onClose: () => void;
+}) {
   const [tab, setTab] = useState<DetailTab>('overview');
   const [history, setHistory] = useState<CaseHistoryItem[] | null>(null);
   const [hErr, setHErr] = useState(false);
   const id = item?.id;
 
   useEffect(() => { setTab('overview'); setHistory(null); setHErr(false); }, [id]);
+  useEffect(() => { setHistory(null); setHErr(false); }, [historyVersion]); // بعد أي إجراء: يُعاد تحميل السجل
   const loadHistory = useCallback(async () => {
     if (!id) return;
     setHErr(false);
@@ -103,10 +110,11 @@ function CaseDetails({ item, dept, session, onClose }: { item: CaseItem | null; 
   useEffect(() => { if (tab === 'history' && history === null && !hErr) void loadHistory(); }, [tab, history, hErr, loadHistory]);
 
   const tabs: ChipOpt<DetailTab>[] = [
-    { key: 'overview', label: 'نظرة عامة' }, { key: 'people', label: 'الأشخاص' },
+    { key: 'overview', label: 'نظرة عامة' }, { key: 'people', label: 'الأشخاص' }, { key: 'docs', label: 'الصادر والوارد' },
     { key: 'history', label: 'سجل التعديلات', count: history?.length }, { key: 'files', label: 'المرفقات' },
   ];
   const color = item ? statusColor(item.status) : Palette.blue;
+  const archived = item?.status === ARCHIVED_STATUS;
 
   const timeline: TimelineItem[] = (history ?? []).slice().reverse().map((h) => {
     const look = ACTION_LOOK[h.action] ?? { label: h.action, icon: History, color: Palette.cyan };
@@ -114,9 +122,25 @@ function CaseDetails({ item, dept, session, onClose }: { item: CaseItem | null; 
       key: h.id, icon: look.icon, color: look.color, title: look.label,
       subtitle: (h.executed_by_name ?? '—') + (h.reason ? ' • السبب: ' + h.reason : ''),
       time: fmtDateTime(h.created_at),
-      extra: <CompareRow label={FIELD_LABEL[h.field_name] ?? h.field_name} from={h.previous_value} to={h.new_value} />,
+      extra: <CompareRow label={FIELD_LABEL[h.field_name] ?? h.field_name} from={h.previous_label ?? h.previous_value} to={h.new_label ?? h.new_value} />,
     };
   });
+
+  const docBlock = (title: string, icon: React.ElementType, col: string, e: string | null, n: string | null, d: number | null, subj: string | null) => (
+    <Card accent={col}>
+      <View style={{ flexDirection: ROW, alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        {React.createElement(icon, { color: col, size: 18 })}
+        <Text style={[Type.h3, { color: Colors.textPrimary }]}>{title}</Text>
+      </View>
+      <Row>
+        <MetaItem icon={Building2} label={'جهة ' + title} value={e || '—'} color={col} />
+        <MetaItem icon={Layers} label={'رقم ' + title} value={n || '—'} color={col} />
+        <MetaItem icon={CalendarDays} label={'تاريخ ' + title} value={fmtDay(d)} color={col} />
+      </Row>
+      <Text style={[Type.caption, { color: Colors.textMuted, textAlign: 'right', marginTop: 12 }]}>الموضوع / الملاحظات</Text>
+      <Text style={[Type.body, { color: Colors.textPrimary, textAlign: 'right' }]}>{subj || '—'}</Text>
+    </Card>
+  );
 
   return (
     <Sheet visible={!!item} onClose={onClose} title={item ? 'قضية ' + item.case_number : ''} subtitle={item?.title}>
@@ -126,21 +150,49 @@ function CaseDetails({ item, dept, session, onClose }: { item: CaseItem | null; 
             <Pill label={item.status} color={color} />
             <Text style={[Type.caption, { color: Colors.textMuted }]}>آخر تحديث: {fmtDate(item.updated_at)}</Text>
           </View>
+          {!archived && (canEdit || canStatus || canRefer) ? (
+            <View style={{ flexDirection: ROW, flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+              {canEdit ? <Btn label="تعديل" icon={Pencil} variant="ghost" onPress={() => onAction('edit')} /> : null}
+              {canStatus ? <Btn label="تغيير الحالة" icon={ArrowRightLeft} variant="ghost" onPress={() => onAction('status')} /> : null}
+              {canRefer ? <Btn label="إحالة القضية إلى ضابط آخر" icon={UserCog} variant="ghost" onPress={() => onAction('refer')} /> : null}
+            </View>
+          ) : null}
           <View style={{ marginHorizontal: -18, marginBottom: 14 }}><FilterChips options={tabs} value={tab} onChange={setTab} /></View>
 
           {tab === 'overview' ? (
-            <Card>
-              <View style={{ flexDirection: ROW, flexWrap: 'wrap', rowGap: 12, columnGap: 12 }}>
-                <MetaItem icon={Layers} label="رقم القضية" value={item.case_number} />
-                <MetaItem icon={Tag} label="نوع القضية" value={item.case_type} />
-                <MetaItem icon={Building2} label="القسم" value={dept} />
-                <MetaItem icon={CalendarDays} label="تاريخ التسجيل" value={fmtDate(item.registration_date)} />
-                <MetaItem icon={MapPin} label="موقع الحادث" value={item.incident_location || '—'} />
-                <MetaItem icon={RefreshCw} label="آخر تحديث" value={fmtDate(item.updated_at)} />
-              </View>
-              <Text style={[Type.caption, { color: Colors.textMuted, textAlign: 'right', marginTop: 14 }]}>ملخص الواقعة</Text>
-              <Text style={[Type.bodyLg, { color: Colors.textPrimary, textAlign: 'right' }]}>{item.incident_details || 'لا توجد تفاصيل مسجلة.'}</Text>
-            </Card>
+            <View style={{ gap: 12 }}>
+              <Card>
+                <Row>
+                  <MetaItem icon={Layers} label="رقم القضية" value={item.case_number} />
+                  <MetaItem icon={Tag} label="نوع القضية" value={item.case_type} />
+                  <MetaItem icon={Building2} label="القسم" value={dept} />
+                  <MetaItem icon={UserCog} label="الضابط المسؤول" value={officerName} />
+                  <MetaItem icon={CalendarDays} label="تاريخ التسجيل" value={fmtDate(item.registration_date)} />
+                  <MetaItem icon={MapPin} label="موقع الحادث" value={item.incident_location || '—'} />
+                  <MetaItem icon={RefreshCw} label="آخر تحديث" value={fmtDate(item.updated_at)} />
+                </Row>
+                <Text style={[Type.caption, { color: Colors.textMuted, textAlign: 'right', marginTop: 14 }]}>ملخص الواقعة</Text>
+                <Text style={[Type.bodyLg, { color: Colors.textPrimary, textAlign: 'right' }]}>{item.incident_details || 'لا توجد تفاصيل مسجلة.'}</Text>
+              </Card>
+              {item.status === SETTLED_STATUS || item.settlement_date ? (
+                <Card accent={Palette.gold}>
+                  <View style={{ flexDirection: ROW, alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <View style={{ flexDirection: ROW, alignItems: 'center', gap: 8 }}>
+                      <Users color={Palette.gold} size={18} />
+                      <Text style={[Type.h3, { color: Colors.textPrimary }]}>بيانات الصلح</Text>
+                    </View>
+                    {canEdit && item.status === SETTLED_STATUS && !archived ? <Btn label="تعديل الصلح" icon={Pencil} variant="ghost" onPress={() => onAction('settlement')} /> : null}
+                  </View>
+                  <Row>
+                    <MetaItem icon={CalendarDays} label="تاريخ الصلح" value={fmtDay(item.settlement_date)} color={Palette.gold} />
+                    <MetaItem icon={Users} label="أطراف الصلح" value={item.settlement_parties || 'غير مسجلة'} color={Palette.gold} />
+                  </Row>
+                  <Text style={[Type.caption, { color: Colors.textMuted, textAlign: 'right', marginTop: 12 }]}>ملاحظات / تفاصيل الصلح</Text>
+                  <Text style={[Type.body, { color: Colors.textPrimary, textAlign: 'right' }]}>{item.settlement_notes || '—'}</Text>
+                  {item.status !== SETTLED_STATUS ? <Text style={[Type.caption, { color: Colors.textMuted, textAlign: 'right', marginTop: 8 }]}>محفوظة من صلح سابق؛ حالة القضية الحالية: {item.status}.</Text> : null}
+                </Card>
+              ) : null}
+            </View>
           ) : null}
 
           {tab === 'people' ? (
@@ -151,6 +203,17 @@ function CaseDetails({ item, dept, session, onClose }: { item: CaseItem | null; 
               <Card accent={Palette.red}>
                 <MetaItem icon={UserRound} label="المشتبه بهم" value={item.suspects || 'غير مسجل'} color={Palette.red} />
               </Card>
+              <Card accent={Palette.cyan}>
+                <MetaItem icon={UserCog} label="الضابط المسؤول عن القضية" value={officerName} color={Palette.cyan} />
+              </Card>
+            </View>
+          ) : null}
+
+          {tab === 'docs' ? (
+            <View style={{ gap: 12 }}>
+              {docBlock('الصادر', ArrowUpRight, Palette.blue, item.outgoing_entity, item.outgoing_number, item.outgoing_date, item.outgoing_subject)}
+              {docBlock('الوارد', Inbox, Palette.green, item.incoming_entity, item.incoming_number, item.incoming_date, item.incoming_subject)}
+              {canEdit && !archived ? <Btn label="تسجيل / تعديل الصادر والوارد" icon={FileText} variant="ghost" onPress={() => onAction('edit')} /> : null}
             </View>
           ) : null}
 
@@ -181,10 +244,19 @@ function CaseDetails({ item, dept, session, onClose }: { item: CaseItem | null; 
 export default function CasesScreen() {
   const { user } = useAuth();
   const session = useMemo<Session | null>(() => (user ? { userId: user.id, role: user.role } : null), [user?.id, user?.role]);
-  const canManage = can(user?.role, 'cases.manage');
+  const canManage = can(user?.role, 'cases.add'); // زر إضافة قضية
+  const canEdit = can(user?.role, 'cases.edit');
+  const canStatus = can(user?.role, 'cases.status');
+  const canRefer = can(user?.role, 'cases.refer');
+  const isAdmin = user?.role === 'admin';
   const deniedAlerted = useRef(false);
   const [cases, setCases] = useState<CaseItem[]>([]);
-  const [allCases, setAllCases] = useState<CaseItem[]>([]); // بلا بحث: أساس الإحصائيات
+  const [totals, setTotals] = useState<Record<string, number>>({}); // عدّادات القاعدة كلها (بلا بحث/تصنيف): أساس لوحة الإحصائيات
+  const [counts, setCounts] = useState<Record<string, number>>({}); // عدّادات نتيجة البحث الحالي: أساس أرقام أزرار التصنيف
+  const [officerNames, setOfficerNames] = useState<Record<string, string>>({});
+  const [action, setAction] = useState<CaseAction | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const [toast, setToast] = useState('');
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -223,12 +295,17 @@ export default function CasesScreen() {
     }
   }, [session]);
 
-  const loadCases = useCallback(async (query: string = '') => {
+  // التصنيف والبحث والعدّادات كلها من قاعدة البيانات (ضمن نطاق صلاحية المستخدم)، لا تصفية شكلية في الواجهة.
+  const loadCases = useCallback(async (query: string = '', status: string = 'all') => {
     if (!session) return;
     try {
-      const rows = await listCases(session, query);
-      setCases(rows);
-      if (query === '') setAllCases(rows);
+      const [rows, c, t] = await Promise.all([
+        listCases(session, query, false, status),
+        getCaseCounts(session, query),
+        query === '' ? getCaseCounts(session, '') : Promise.resolve(null),
+      ]);
+      setCases(rows); setCounts(c);
+      if (t) setTotals(t); else if (Object.keys(totals).length === 0) setTotals(await getCaseCounts(session, ''));
       setFailed(false);
     } catch (error) {
       setCases([]);
@@ -239,15 +316,37 @@ export default function CasesScreen() {
         setFailed(true);
       }
     } finally { setLoading(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
-  useEffect(() => { loadDepartments(); loadCases(); }, [loadDepartments, loadCases]);
+  useEffect(() => { loadDepartments(); }, [loadDepartments]);
 
+  // يُعاد التحميل من القاعدة عند تغيّر البحث أو التصنيف (البحث بمهلة قصيرة).
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => { loadCases(searchQuery); }, 300);
+    debounceRef.current = setTimeout(() => { loadCases(searchQuery, statusFilter); }, searchQuery ? 300 : 0);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [searchQuery, loadCases]);
+  }, [searchQuery, statusFilter, loadCases]);
+
+  // اسم الضابط المسؤول للقضية المفتوحة.
+  useEffect(() => {
+    const oid = detail?.officer_id;
+    if (!session || !oid || officerNames[oid]) return;
+    getUserNames(session, [oid]).then((m) => setOfficerNames((p) => ({ ...p, ...m }))).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail?.officer_id, session]);
+
+  // بعد أي إجراء ناجح/فاشل: تُجلب القضية والقوائم والعدّادات من القاعدة، فتنتقل القضية للتصنيف المناسب وتتحدث الواجهة فوراً.
+  const afterAction = useCallback(async (caseId: string, message: string) => {
+    if (!session) return;
+    try {
+      const fresh = await getCase(session, caseId);
+      setDetail(fresh); // null إن خرجت القضية عن النطاق
+      await loadCases(searchQuery, statusFilter);
+      setHistoryVersion((v) => v + 1);
+      if (message) { setToast(message); setTimeout(() => setToast(''), 3500); }
+    } catch (e) { console.error('[cases] refresh error:', e); }
+  }, [session, loadCases, searchQuery, statusFilter]);
 
   const resetForm = () => {
     setCaseNumber(''); setTitle(''); setCaseType(''); setComplainant('');
@@ -267,8 +366,8 @@ export default function CasesScreen() {
         caseNumber: trimmedNumber, title: trimmedTitle, caseType: trimmedType,
         complainant, suspects, incidentLocation, incidentDetails, departmentId: selectedDept?.id ?? null,
       });
-      setModalVisible(false); resetForm(); await loadCases(searchQuery);
-      if (searchQuery !== '') await loadCases('');
+      setModalVisible(false); resetForm(); await loadCases(searchQuery, statusFilter);
+      if (searchQuery !== '' || statusFilter !== 'all') setTotals(await getCaseCounts(session, ''));
     } catch (error) {
       if (error instanceof ForbiddenError) Alert.alert('تنبيه', 'ليست لديك صلاحية');
       else if (error instanceof DuplicateCaseError) Alert.alert('خطأ', `رقم القضية "${trimmedNumber}" مستخدم مسبقاً`);
@@ -277,32 +376,34 @@ export default function CasesScreen() {
   };
 
   const stats = useMemo(() => {
-    const total = allCases.length;
-    const closed = allCases.filter((c) => c.status === 'مغلقة').length;
-    const open = allCases.filter((c) => !CLOSED_STATUSES.includes(c.status)).length;
-    const inv = allCases.filter((c) => c.status === 'قيد التحقيق').length;
-    return { total, closed, open, inv };
-  }, [allCases]);
+    const n = (st: string) => totals[st] ?? 0;
+    const total = Object.values(totals).reduce((x, y) => x + y, 0);
+    const finished = CLOSED_STATUSES.filter((st) => st !== ARCHIVED_STATUS).reduce((x, st) => x + n(st), 0); // المنتهية = مغلقة + متصالح عليها
+    return { total, closed: n('مغلقة'), settled: n(SETTLED_STATUS), open: total - finished, inv: n('قيد التحقيق') };
+  }, [totals]);
 
   const tiles: MiniStat[] = [
     { key: 't', label: 'إجمالي القضايا', value: stats.total, color: Palette.blue, icon: Layers },
     { key: 'o', label: 'القضايا المفتوحة', value: stats.open, color: Palette.cyan, icon: FolderOpen },
-    { key: 'c', label: 'القضايا المغلقة', value: stats.closed, color: Palette.green, icon: FolderCheck },
     { key: 'i', label: 'قيد التحقيق', value: stats.inv, color: Palette.red, icon: AlertTriangle },
+    { key: 'c', label: 'القضايا المغلقة', value: stats.closed, color: Palette.green, icon: FolderCheck },
+    { key: 's', label: 'متصالح عليها', value: stats.settled, color: Palette.gold, icon: Users },
   ];
 
+  // أزرار التصنيف: الكل / قيد التحقيق / المغلقة / المتصالح عليها / جديدة / محالة. أرقامها من القاعدة.
+  const CHIP_ORDER = ['قيد التحقيق', 'مغلقة', SETTLED_STATUS, 'جديدة', 'محالة'];
   const chips: ChipOpt<string>[] = useMemo(() => ([
-    { key: 'all', label: 'الكل', count: cases.length },
-    ...CASE_STATUSES.map((st) => ({ key: st as string, label: st as string, count: cases.filter((c) => c.status === st).length, color: statusColor(st) })),
-  ]), [cases]);
+    { key: 'all', label: 'جميع القضايا', count: Object.values(counts).reduce((x, y) => x + y, 0) },
+    ...CHIP_ORDER.map((st) => ({ key: st, label: st === 'مغلقة' ? 'القضايا المغلقة' : st === SETTLED_STATUS ? 'المتصالح عليها' : st, count: counts[st] ?? 0, color: statusColor(st) })),
+  ]), [counts]);
 
   const visible = useMemo(() => {
-    const rows = statusFilter === 'all' ? cases.slice() : cases.filter((c) => c.status === statusFilter);
+    const rows = cases.slice(); // التصنيف طُبّق في القاعدة؛ هنا الترتيب فقط
     if (sort === 'newest') rows.sort((a, b) => b.updated_at - a.updated_at);
     else if (sort === 'oldest') rows.sort((a, b) => a.updated_at - b.updated_at);
     else rows.sort((a, b) => a.case_number.localeCompare(b.case_number, 'ar', { numeric: true }));
     return rows;
-  }, [cases, statusFilter, sort]);
+  }, [cases, sort]);
 
   const openDetail = useCallback((c: CaseItem) => setDetail(c), []);
   const renderItem = useCallback(({ item, index }: { item: CaseItem; index: number }) => (
@@ -315,7 +416,7 @@ export default function CasesScreen() {
   const header = (
     <View>
       <StatStrip items={tiles} />
-      <SectionTitle title="سجل القضايا" hint={visible.length + ' من ' + cases.length + ' قضية'} top={20}
+      <SectionTitle title="سجل القضايا" hint={visible.length + ' قضية' + (statusFilter !== 'all' ? ' ضمن «' + statusFilter + '»' : '')} top={20}
         action={
           <Pressable onPress={() => setSort(NEXT_SORT[sort])} accessibilityRole="button" accessibilityLabel="تغيير الترتيب"
             style={{ flexDirection: ROW, alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 999, backgroundColor: Palette.surface, borderWidth: 1, borderColor: Palette.glassBorder }}>
@@ -336,7 +437,7 @@ export default function CasesScreen() {
       <View style={{ height: 14 }} />
 
       {loading ? <ListSkeleton /> : failed ? (
-        <View style={{ paddingHorizontal: 18 }}><ErrorState message="حدث خطأ أثناء تحميل القضايا." onRetry={() => { setLoading(true); void loadCases(searchQuery); }} /></View>
+        <View style={{ paddingHorizontal: 18 }}><ErrorState message="حدث خطأ أثناء تحميل القضايا." onRetry={() => { setLoading(true); void loadCases(searchQuery, statusFilter); }} /></View>
       ) : (
         <FlatList
           data={visible}
@@ -360,7 +461,21 @@ export default function CasesScreen() {
         />
       )}
 
-      <CaseDetails item={detail} dept={detail ? deptName(detail) : ''} session={session} onClose={() => setDetail(null)} />
+      <CaseDetails item={detail} dept={detail ? deptName(detail) : ''} session={session}
+        officerName={detail?.officer_id ? (officerNames[detail.officer_id] ?? '…') : 'غير مسند'}
+        canEdit={canEdit} canStatus={canStatus} canRefer={canRefer} historyVersion={historyVersion}
+        onAction={setAction} onClose={() => { setDetail(null); setAction(null); }} />
+      <EditCaseSheet item={detail} session={session} visible={action === 'edit'} onClose={() => setAction(null)} onDone={afterAction} departments={departments} isAdmin={isAdmin} />
+      <StatusSheet item={detail} session={session} visible={action === 'status'} onClose={() => setAction(null)} onDone={afterAction} />
+      <SettlementSheet item={detail} session={session} visible={action === 'settlement'} onClose={() => setAction(null)} onDone={afterAction} />
+      <ReferSheet item={detail} session={session} visible={action === 'refer'} onClose={() => setAction(null)} onDone={afterAction} />
+      {toast ? (
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: 24, left: 18, right: 18, alignItems: 'center' }}>
+          <View style={{ backgroundColor: Palette.surfaceHi, borderColor: Palette.green, borderWidth: 1, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10 }}>
+            <Text style={[Type.body, { color: Colors.textPrimary, textAlign: 'center' }]}>{toast}</Text>
+          </View>
+        </View>
+      ) : null}
 
       <Sheet visible={modalVisible} onClose={() => { setModalVisible(false); resetForm(); }} title="تسجيل قضية جديدة" subtitle="الحقول المعلّمة بنجمة إلزامية"
         footer={<>

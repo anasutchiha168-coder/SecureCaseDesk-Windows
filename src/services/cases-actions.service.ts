@@ -6,8 +6,8 @@ import type { Session } from '@/security/guard';
 import * as actions from '@/modules/cases/cases-actions';
 import * as depts from '@/modules/cases/departments-admin';
 
-export { CaseActionError, CASE_STATUSES, ARCHIVED_STATUS } from '@/modules/cases/cases-actions';
-export type { CasePatch, CaseHistoryItem } from '@/modules/cases/cases-actions';
+export { CaseActionError, CASE_STATUSES, ARCHIVED_STATUS, SETTLED_STATUS, CLOSED_STATUSES, isoDate } from '@/modules/cases/cases-actions';
+export type { CasePatch, CaseHistoryItem, SettlementInput, ReferralOfficer } from '@/modules/cases/cases-actions';
 export type { DepartmentRow } from '@/modules/cases/departments-admin';
 
 async function deps(): Promise<actions.CaseDeps> {
@@ -21,7 +21,11 @@ async function deps(): Promise<actions.CaseDeps> {
 
 type S = Session | null | undefined;
 export const updateCase = async (s: S, id: string, patch: actions.CasePatch, reason?: string) => actions.updateCase(await deps(), s, id, patch, reason);
-export const changeCaseStatus = async (s: S, id: string, status: string, reason?: string) => actions.changeStatus(await deps(), s, id, status, reason);
+export const changeCaseStatus = async (s: S, id: string, status: string, reason?: string, settlement?: actions.SettlementInput) => actions.changeStatus(await deps(), s, id, status, reason, settlement);
+export const updateCaseSettlement = async (s: S, id: string, patch: actions.SettlementInput, reason?: string) => actions.updateSettlement(await deps(), s, id, patch, reason);
+export const referCase = async (s: S, id: string, toOfficerId: string, reason?: string) => actions.referCase(await deps(), s, id, toOfficerId, reason);
+export const listReferralOfficers = async (s: S, id: string) => actions.listReferralOfficers(await deps(), s, id);
+export const listCaseEntities = async (s: S) => actions.listCaseEntities(await deps(), s);
 export const archiveCase = async (s: S, id: string, reason: string) => actions.archiveCase(await deps(), s, id, reason);
 export const unarchiveCase = async (s: S, id: string, reason: string) => actions.unarchiveCase(await deps(), s, id, reason);
 export const assignCase = async (s: S, id: string, officerId: string | null, reason?: string) => actions.assignCase(await deps(), s, id, officerId, reason);

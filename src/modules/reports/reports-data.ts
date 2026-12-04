@@ -92,6 +92,23 @@ async function buildCaseFile(deps: ReportDeps, f: ReportFilters, can2: (p: Param
     ] },
     { type: 'text', heading: 'تفاصيل الحادثة', text: cell(c.incident_details) },
   ];
+  // CASES_V2: الصلح والصادر والوارد (تظهر فقط عند وجود بيانات، فلا يتغير تقرير القضايا القديمة)
+  const day = (v: unknown) => (v == null || v === '' ? '—' : new Date(Number(v)).toISOString().slice(0, 10).split('-').join('/'));
+  if (c.status === 'متصالح عليها' || c.settlement_date) {
+    sections.push({ type: 'kv', heading: 'بيانات الصلح', rows: [
+      { label: 'تاريخ الصلح', value: day(c.settlement_date) },
+      { label: 'أطراف الصلح', value: cell(c.settlement_parties) },
+      { label: 'ملاحظات الصلح', value: cell(c.settlement_notes) },
+    ] });
+  }
+  if (c.outgoing_entity || c.outgoing_number || c.outgoing_date || c.outgoing_subject || c.incoming_entity || c.incoming_number || c.incoming_date || c.incoming_subject) {
+    sections.push({ type: 'kv', heading: 'الصادر والوارد', rows: [
+      { label: 'جهة الصادر', value: cell(c.outgoing_entity) }, { label: 'رقم الصادر', value: cell(c.outgoing_number) },
+      { label: 'تاريخ الصادر', value: day(c.outgoing_date) }, { label: 'موضوع الصادر', value: cell(c.outgoing_subject) },
+      { label: 'جهة الوارد', value: cell(c.incoming_entity) }, { label: 'رقم الوارد', value: cell(c.incoming_number) },
+      { label: 'تاريخ الوارد', value: day(c.incoming_date) }, { label: 'موضوع الوارد', value: cell(c.incoming_subject) },
+    ] });
+  }
   let rowCount = 1;
 
   if (can2('memos.view')) {

@@ -33,17 +33,17 @@ const ROLES = ['admin', 'investigator', 'viewer', 'detention_viewer'] as const;
 // القيمة المتوقعة لكل (دور، صلاحية). الصلاحيات غير المذكورة ممنوعة افتراضياً.
 const MATRIX: Record<string, Perm[]> = {
   admin: [
-    'dashboard.view', 'cases.view', 'cases.manage', 'memos.view', 'memos.manage',
+    'dashboard.view', 'cases.view', 'cases.manage', 'cases.add', 'cases.edit', 'cases.status', 'cases.refer', 'memos.view', 'memos.manage',
     'detainees.view', 'detainees.manage', 'detainees.correct', 'users.manage',
     'audit.view', 'audit.verify', 'audit.sync',
   ],
-  investigator: ['dashboard.view', 'cases.view', 'cases.manage', 'memos.view', 'memos.manage', 'detainees.view'],
+  investigator: ['dashboard.view', 'cases.view', 'cases.manage', 'cases.add', 'cases.edit', 'cases.status', 'cases.refer', 'memos.view', 'memos.manage', 'detainees.view'],
   viewer: ['dashboard.view', 'cases.view', 'memos.view', 'detainees.view'],
   detention_viewer: ['dashboard.view', 'detainees.view'],
 };
 
 const ALL_PERMS: Perm[] = [
-  'dashboard.view', 'cases.view', 'cases.manage', 'memos.view', 'memos.manage',
+  'dashboard.view', 'cases.view', 'cases.manage', 'cases.add', 'cases.edit', 'cases.status', 'cases.refer', 'memos.view', 'memos.manage',
   'detainees.view', 'detainees.manage', 'detainees.correct', 'users.manage',
   'audit.view', 'audit.verify', 'audit.sync',
 ];
