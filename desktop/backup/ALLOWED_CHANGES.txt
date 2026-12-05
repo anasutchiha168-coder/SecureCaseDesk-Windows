@@ -62,3 +62,5 @@ src/services/cases-actions.service.ts
 src/services/cases.service.ts
 src/services/stats.service.ts
 tests/cases-actions.test.ts
+src/app/(tabs)/_layout.tsx
+src/app/(tabs)/settings.tsx
