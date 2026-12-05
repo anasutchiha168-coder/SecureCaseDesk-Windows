@@ -28,6 +28,8 @@ export interface DetentionFormValues {
   notes: string;
   placeOfDetention?: string;
   classificationId?: string | null;
+  arrestingOfficerId?: string | null;
+  arrestingOfficerName?: string;
 }
 
 export type FormResult = { ok: true; input: CreateDetentionInput } | { ok: false; error: string };
@@ -95,6 +97,10 @@ export function buildDetentionInput(v: DetentionFormValues, now: number = Date.n
   if (idNumber && !v.idType) return fail('اختر نوع الهوية');
   if (v.idType && !NO_ID_TYPES.includes(v.idType) && !idNumber) return fail('رقم الهوية مطلوب للنوع المختار');
 
+  const officerId = v.arrestingOfficerId ? v.arrestingOfficerId : null;
+  const officerName = (v.arrestingOfficerName ?? '').trim();
+  const officer = officerId || officerName ? { arresting_officer_id: officerId, arresting_officer_name: officerName } : {};
+
   return {
     ok: true,
     input: {
@@ -112,7 +118,7 @@ export function buildDetentionInput(v: DetentionFormValues, now: number = Date.n
       },
       period: {
         age_at_admission: age, case_role: v.caseRole, report_number: normalizeDigits(v.reportNumber.trim()),
-        legal_status: v.legalStatus, prosecution_referral_date: referral, place_of_detention: (v.placeOfDetention ?? '').trim(), notes: v.notes,
+        legal_status: v.legalStatus, prosecution_referral_date: referral, place_of_detention: (v.placeOfDetention ?? '').trim(), notes: v.notes, ...officer,
       },
     },
   };

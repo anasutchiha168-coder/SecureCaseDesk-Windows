@@ -68,6 +68,8 @@ beforeEach(async () => {
     ALTER TABLE detainees ADD COLUMN period_no INTEGER;
     ALTER TABLE detainees ADD COLUMN legal_status TEXT;
     ALTER TABLE detainees ADD COLUMN exit_type TEXT;
+    ALTER TABLE detainees ADD COLUMN arresting_officer_name TEXT;
+    UPDATE detainees SET arresting_officer_name = 'الرائد خالد' WHERE id = 'p1';
     ALTER TABLE detainees ADD COLUMN classification_id TEXT;
     UPDATE detainees SET person_id='pr1', period_no=1, legal_status='على ذمة النيابة', classification_id='cl1' WHERE id='p1';
     UPDATE detainees SET person_id='pr2', period_no=2 WHERE id='p2';
@@ -159,6 +161,7 @@ describe('صحة البيانات', () => {
     const row = (ref: string) => c.rows.find((r) => r[0] === ref) as string[];
     assert.equal(row('R-1')[7], '123456'); assert.equal(row('R-1')[8], 'على ذمة النيابة'); assert.equal(row('R-1')[9], '1');
     assert.ok(row('R-2')[9].startsWith('2') && row('R-2')[9].includes('إعادة'));
+    assert.equal(row('R-1')[10], 'الرائد خالد');
     const ar = await buildReport(deps, det, 'detainees_admissions_releases');
     const rel = ar.sections[2]; if (rel.type !== 'table') return assert.fail();
     assert.equal(rel.rows[0][5], 'تم الافراج عنه');

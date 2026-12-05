@@ -32,6 +32,8 @@ export const PERIOD_NEW_COLUMNS: readonly (readonly [string, string])[] = [
   ['exit_directive_source', 'TEXT'],            // مصدر التوجيه بالخروج
   ['classification_id', 'TEXT REFERENCES crime_classifications(id)'], // التصنيف القانوني للجريمة (القسم 5)
   ['place_of_detention', 'TEXT'],               // مكان الاحتجاز أو السجن (عمود Excel 19)
+  ['arresting_officer_id', 'TEXT REFERENCES users(id)'],  // SECURECASEDESK_ARRESTING_OFFICER: arresting officer (picked user), separate from officer_id
+  ['arresting_officer_name', 'TEXT'],           // arresting officer name (picked or typed)
   ['legacy_serial', 'TEXT'],                    // عمود «م» في Excel (غير فريد؛ للمرجعية فقط)
 ];
 

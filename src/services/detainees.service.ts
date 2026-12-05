@@ -52,6 +52,22 @@ export async function listDetaineeCategories(
   );
 }
 
+// SECURECASEDESK_ARRESTING_OFFICER: active users list for picking the arresting officer.
+export interface OfficerRow {
+  id: string;
+  username: string;
+}
+
+export async function listArrestingOfficers(
+  session: Session | null | undefined
+): Promise<OfficerRow[]> {
+  requirePerm(session, 'detainees.manage');
+  const db = await getDb();
+  return db.getAllAsync<OfficerRow>(
+    'SELECT id, username FROM users WHERE COALESCE(is_active, 1) = 1 ORDER BY username ASC'
+  );
+}
+
 // ⚠️ insertDetaineeWithMovement غير مكتوبة بعد عمداً.
 // بانتظار استعلامات INSERT الفعلية من handleSave (السطور ~341-350 من detainees.tsx)
 // قبل كتابة هذه الدالة - لا نخمّن بنية إدراج محتجز أو حركة حجز.

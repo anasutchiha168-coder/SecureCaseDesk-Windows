@@ -16,7 +16,7 @@ import { can } from '@/security/permissions';
 import { ID_TYPES, CASE_ROLES, LEGAL_STATUSES, EXIT_TYPES } from '@/modules/detainees/detainees-lists';
 import { buildDetentionInput } from '@/modules/detainees/detainees-form';
 import { exportAndShareRegister, type RegisterFormat } from '@/services/detainees-register-export.service';
-import { listCrimeClassifications, type ClassificationRow } from '@/services/detainees.service';
+import { listCrimeClassifications, listArrestingOfficers, type ClassificationRow, type OfficerRow } from '@/services/detainees.service';
 import type { Session } from '@/security/guard';
 import {
   createDetention,
@@ -24,6 +24,7 @@ import {
   redetainPerson,
   transferPeriod,
   correctPeriodField,
+  updatePeriod,
 } from '@/services/detainees-actions.service';
 import {
   Screen, PageHeader, IconBtn, Card, Pill, MetaItem, StatStrip, SearchField, FilterChips, Btn, Field, SelectField,
@@ -62,6 +63,8 @@ interface DetaineeDetail {
   status: string;
   person_id: string;
   place_of_detention: string | null;
+  arresting_officer_id: string | null;
+  arresting_officer_name: string | null;
 }
 
 interface MovementRow {
@@ -443,6 +446,7 @@ const OverviewTab = React.memo(function OverviewTab({ detail, transfers }: { det
           <MetaItem icon={Tag} label="الفئة" value={detail.category_name ?? 'غير محددة'} />
           <MetaItem icon={MapPin} label="جهة الإيداع" value={detail.detaining_authority !== '' ? detail.detaining_authority : 'غير محدد'} />
           <MetaItem icon={MapPin} label="مكان الاحتجاز أو السجن" value={detail.place_of_detention ? detail.place_of_detention : 'غير محدد'} />
+          <MetaItem icon={UserRound} label="الضابط الذي قام بالتوقيف" value={detail.arresting_officer_name ? detail.arresting_officer_name : 'غير محدد'} />
           <MetaItem icon={Clock} label="مدة الاحتجاز" value={durationText(detail.admission_date, detail.release_date)} />
         </View>
         <Text style={[Type.caption, { color: Colors.textMuted, textAlign: 'right', marginTop: 14 }]}>التهمة المنسوبة</Text>
@@ -519,6 +523,14 @@ export default function DetaineesScreen() {
   const [fRefY, setFRefY] = useState('');
   const [fNotes, setFNotes] = useState('');
   const [fPlace, setFPlace] = useState('');
+  // SECURECASEDESK_ARRESTING_OFFICER
+  const [fOfficerId, setFOfficerId] = useState<string | null>(null);
+  const [fOfficerName, setFOfficerName] = useState('');
+  const [offPick, setOffPick] = useState<'form' | 'edit' | null>(null);
+  const [offUsers, setOffUsers] = useState<OfficerRow[]>([]);
+  const [offManual, setOffManual] = useState('');
+  const [offSaving, setOffSaving] = useState(false);
+  const [offError, setOffError] = useState('');
   const [fListPick, setFListPick] = useState<'id' | 'role' | 'status' | null>(null);
   const [fClasses, setFClasses] = useState<ClassificationRow[]>([]);
   const [fClsId, setFClsId] = useState<string | null>(null);
@@ -600,6 +612,7 @@ export default function DetaineesScreen() {
     setFRefD(''); setFRefM(''); setFRefY(''); setFNotes('');
     setFListPick(null);
     setFClsId(null); setFClsQuery(''); setFShowCls(false);
+    setFOfficerId(null); setFOfficerName('');
     setFormError('');
   };
 
@@ -649,6 +662,7 @@ export default function DetaineesScreen() {
       governorate: fGov, district: fDistrict, subDistrict: fSub, residence: fResidence, occupation: fJob,
       caseRole: fRole, reportNumber: fReport, legalStatus: fStatus,
       referral: { d: fRefD, m: fRefM, y: fRefY }, notes: fNotes, placeOfDetention: fPlace, classificationId: fClsId,
+      arrestingOfficerId: fOfficerId, arrestingOfficerName: fOfficerName,
     });
     if (!built.ok) { setFormError(built.error); return; }
 
@@ -667,6 +681,8 @@ export default function DetaineesScreen() {
       const msg = String((e as Error)?.message ?? '');
       if (msg.includes('FORBIDDEN')) {
         setFormError('ليست لديك صلاحية تسجيل المحتجزين');
+      } else if (msg.includes('ARRESTING_OFFICER_NOT_FOUND')) {
+        setFormError('الضابط المختار غير موجود أو غير مفعّل');
       } else if (msg.includes('DUPLICATE_REFERENCE') || (msg.includes('UNIQUE') && msg.includes('reference_number'))) {
         setFormError('الرقم المرجعي مستخدم لمحتجز آخر');
       } else {
@@ -724,7 +740,7 @@ export default function DetaineesScreen() {
     const row = await db.getFirstAsync<DetaineeDetail>(
       `SELECT d.id, d.reference_number, d.full_name, d.category_id, d.admission_date,
               d.release_date, d.alleged_offense, d.detaining_authority, d.status,
-              d.person_id, d.place_of_detention, c.name AS category_name
+              d.person_id, d.place_of_detention, d.arresting_officer_id, d.arresting_officer_name, c.name AS category_name
        FROM detainees d
        LEFT JOIN detainee_categories c ON c.id = d.category_id
        WHERE d.id = ?`,
@@ -1190,14 +1206,69 @@ export default function DetaineesScreen() {
     { key: 'files', label: 'المرفقات' },
   ];
   const transfersCount = movements.filter((m) => m.movement_type === 'نقل').length;
+  // SECURECASEDESK_ARRESTING_OFFICER: separate from the case officer.
+  const curOfficerId = offPick === 'edit' ? (detail?.arresting_officer_id ?? null) : fOfficerId;
+
+  const openOfficerPicker = async (target: 'form' | 'edit') => {
+    if (!canAdd || (target === 'edit' && !detail)) return;
+    setOffError('');
+    setOffUsers([]);
+    try {
+      setOffUsers(await listArrestingOfficers(session));
+    } catch (e) {
+      console.error('[Detainees] officers error:', e);
+      setOffError('تعذر تحميل قائمة المستخدمين، يمكنك كتابة الاسم يدوياً');
+    }
+    const curId = target === 'edit' ? (detail?.arresting_officer_id ?? null) : fOfficerId;
+    const curName = target === 'edit' ? (detail?.arresting_officer_name ?? '') : fOfficerName;
+    setOffManual(curId ? '' : curName);
+    setOffPick(target);
+  };
+
+  const closeOfficerPicker = () => {
+    if (offSaving) return;
+    setOffPick(null);
+  };
+
+  const applyOfficer = async (id: string | null, rawName: string) => {
+    if (offSaving || !offPick) return;
+    const name = rawName.trim();
+    if (offPick === 'form') {
+      setFOfficerId(id);
+      setFOfficerName(id ? (offUsers.find((u) => u.id === id)?.username ?? name) : name);
+      setOffPick(null);
+      return;
+    }
+    if (!canAdd || !detail || !user) {
+      setOffError('ليست لديك صلاحية تعديل بيانات المحتجز');
+      return;
+    }
+    setOffSaving(true);
+    setOffError('');
+    try {
+      await updatePeriod(session, detail.id, { arresting_officer_id: id, arresting_officer_name: name });
+      setOffPick(null);
+      await refreshAfterAction(detail.id);
+    } catch (e) {
+      console.error('[Detainees] officer update error:', e);
+      const msg = String((e as Error)?.message ?? '');
+      if (msg.includes('FORBIDDEN')) setOffError('ليست لديك صلاحية تعديل بيانات المحتجز');
+      else if (msg.includes('ARRESTING_OFFICER_NOT_FOUND')) setOffError('الضابط المختار غير موجود أو غير مفعّل');
+      else setOffError('تعذر الحفظ ولم يتغير شيء، حاول مرة أخرى');
+    } finally {
+      setOffSaving(false);
+    }
+  };
+
   const canRelease = !!detail && canAdd && detail.status === 'محتجز';
   const canRedetain = !!detail && canAdd && detail.status === 'مفرج عنه';
-  const detailFooter = detail && (canRelease || canRedetain || canCorrect) ? (
+  const detailFooter = detail && (canRelease || canRedetain || canCorrect || canAdd) ? (
     <>
       {canRelease ? <ActionBtn label="إفراج" icon={LogOut} color={Palette.green} solid onPress={() => openAction('release')} /> : null}
       {canRelease ? <ActionBtn label="نقل" icon={ArrowLeftRight} color={Palette.blue} onPress={() => openAction('transfer')} /> : null}
       {canRedetain ? <ActionBtn label="إعادة احتجاز" icon={LogIn} color={Palette.cyan} solid onPress={openRedetain} /> : null}
       {canCorrect ? <ActionBtn label="تصحيح" icon={Pencil} color={Palette.gold} onPress={openCorrection} /> : null}
+      {canAdd ? <ActionBtn label="ضابط التوقيف" icon={UserRound} color={Palette.purple} onPress={() => void openOfficerPicker('edit')} /> : null}
     </>
   ) : undefined;
 
@@ -1317,6 +1388,7 @@ export default function DetaineesScreen() {
         <Field label="رقم البلاغ" value={fReport} onChangeText={setFReport} editable={!saving} placeholder="اختياري" />
         <Field label="جهة الإيداع" value={authority} onChangeText={setAuthority} editable={!saving} placeholder="اختياري" />
         <Field label="مكان الاحتجاز أو السجن" value={fPlace} onChangeText={setFPlace} editable={!saving} placeholder="مثال: الحجز الاحتياطي" />
+        <SelectField label="الضابط الذي قام بالتوقيف" value={fOfficerName ? fOfficerName : null} placeholder="اختر من المستخدمين أو اكتب الاسم" onPress={() => void openOfficerPicker('form')} disabled={saving} />
         <SelectField label="الفئة *" value={selectedCategory?.name} placeholder="اختر الفئة" onPress={() => setShowPicker(true)} disabled={saving} />
         <DateFields label="تاريخ الدخول *" d={day} m={month} y={year} setD={setDay} setM={setMonth} setY={setYear} editable={!saving} />
         <SelectField label="وضع المحتجز" value={fStatus} placeholder="اختر الوضع" onPress={() => setFListPick('status')} disabled={saving} />
@@ -1439,6 +1511,34 @@ export default function DetaineesScreen() {
 
       <Sheet visible={showTransferPicker} onClose={() => setShowTransferPicker(false)} title="اختر الفئة الجديدة">
         {categoryList(aCategoryId, (c) => { setACategoryId(c.id); setShowTransferPicker(false); })}
+      </Sheet>
+
+      {/* arresting officer picker: users list or manual name */}
+      <Sheet visible={offPick !== null} onClose={closeOfficerPicker} title="الضابط الذي قام بالتوقيف"
+        subtitle={offPick === 'edit' && detail ? detail.full_name : undefined}>
+        <ErrorBanner text={offError} />
+        {offPick === 'edit' ? (
+          <NoteBanner icon={ShieldCheck} color={Palette.gold}
+            text="يُحفظ التعديل فور الاختيار ويُسجَّل في سجل التدقيق بالقيمة السابقة والجديدة. هذا الحقل مستقل عن الضابط المسؤول عن متابعة القضية." />
+        ) : null}
+        <Field label="كتابة الاسم يدوياً" value={offManual} onChangeText={setOffManual} editable={!offSaving} placeholder="اسم الضابط إن لم يكن في القائمة" />
+        <Btn label="اعتماد الاسم المكتوب" icon={Check} onPress={() => void applyOfficer(null, offManual)} loading={offSaving} />
+        <SectionTitle title="أو اختر من المستخدمين" />
+        <View style={{ gap: 8 }}>
+          {offUsers.length === 0 ? <EmptyState compact icon={UserRound} title="لا يوجد مستخدمون" hint="يمكنك كتابة الاسم يدوياً." /> : null}
+          {offUsers.map((u) => {
+            const on = u.id === curOfficerId;
+            return (
+              <Card key={u.id} accent={on ? Palette.cyan : undefined} onPress={() => void applyOfficer(u.id, u.username)} label={u.username}>
+                <View style={{ flexDirection: ROW, alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={[Type.bodyLg, { color: on ? Palette.cyan : Colors.textPrimary }]}>{u.username}</Text>
+                  {on ? <Check color={Palette.cyan} size={18} /> : null}
+                </View>
+              </Card>
+            );
+          })}
+          <Btn label="مسح الضابط" variant="ghost" onPress={() => void applyOfficer(null, '')} disabled={offSaving} />
+        </View>
       </Sheet>
 
       {/* تصحيح البيانات */}

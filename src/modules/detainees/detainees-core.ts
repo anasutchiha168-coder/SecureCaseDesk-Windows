@@ -32,7 +32,7 @@ export const PERSON_TEXT_FIELDS = [
   'id_type', 'id_number', 'phone', 'governorate', 'district', 'sub_district',
   'current_residence', 'occupation', 'notes',
 ] as const;
-export const PERIOD_TEXT_FIELDS = ['case_role', 'report_number', 'legal_status', 'legacy_serial', 'place_of_detention', 'notes'] as const;
+export const PERIOD_TEXT_FIELDS = ['case_role', 'report_number', 'legal_status', 'legacy_serial', 'place_of_detention', 'notes', 'arresting_officer_id', 'arresting_officer_name'] as const;
 export const PERIOD_INT_FIELDS = ['age_at_admission', 'prosecution_referral_date'] as const;
 
 export type PersonPatch = Partial<Record<(typeof PERSON_TEXT_FIELDS)[number], string | null>>;
@@ -71,6 +71,31 @@ function buildPatch(
     else throw new Error('VALIDATION:unknown_field:' + k);
   }
   return { cols, vals };
+}
+
+// SECURECASEDESK_ARRESTING_OFFICER: picked user => must exist and be active, name is stored;
+// typed name only => id is cleared and the name is kept. Separate from officer_id (case officer).
+async function normalizeArrestingOfficer(
+  db: CoreDb, patch: Record<string, unknown> | undefined
+): Promise<Record<string, unknown> | undefined> {
+  if (!patch) return patch;
+  const hasId = patch.arresting_officer_id !== undefined;
+  const hasName = patch.arresting_officer_name !== undefined;
+  if (!hasId && !hasName) return patch;
+  const out: Record<string, unknown> = { ...patch };
+  const id = hasId ? optionalText(patch.arresting_officer_id) : null;
+  if (id) {
+    const u = await db.getFirstAsync<{ username: string }>(
+      'SELECT username FROM users WHERE id = ? AND COALESCE(is_active, 1) = 1', [id]
+    );
+    if (!u) throw new Error('ARRESTING_OFFICER_NOT_FOUND');
+    out.arresting_officer_id = id;
+    out.arresting_officer_name = u.username;
+  } else {
+    out.arresting_officer_id = null;
+    out.arresting_officer_name = hasName ? optionalText(patch.arresting_officer_name) : null;
+  }
+  return out;
 }
 
 async function insertMovement(
@@ -146,7 +171,7 @@ export async function createDetention(
     const admission = requireTimestamp(input.admissionDate, 'admission_date', now);
     const authority = (input.detainingAuthority ?? '').trim();
     const pp = buildPatch(input.person as Record<string, unknown> | undefined, PERSON_TEXT_FIELDS, []);
-    const dp = buildPatch(input.period as Record<string, unknown> | undefined, PERIOD_TEXT_FIELDS, PERIOD_INT_FIELDS);
+    const dp = buildPatch(await normalizeArrestingOfficer(db, input.period as Record<string, unknown> | undefined), PERIOD_TEXT_FIELDS, PERIOD_INT_FIELDS);
 
     const cat = await db.getFirstAsync<{ id: string; name: string }>(
       'SELECT id, name FROM detainee_categories WHERE id = ? AND is_active = 1', [categoryId]
@@ -250,7 +275,7 @@ export async function updatePeriod(
   const now = ctx.now ?? Date.now();
   await db.withTransactionAsync(async () => {
     await assertCan(db, userId, 'detainees.manage');
-    const p = buildPatch(patch as Record<string, unknown>, PERIOD_TEXT_FIELDS, PERIOD_INT_FIELDS);
+    const p = buildPatch(await normalizeArrestingOfficer(db, patch as Record<string, unknown>), PERIOD_TEXT_FIELDS, PERIOD_INT_FIELDS);
     if (p.cols.length === 0) throw new Error('VALIDATION:empty_patch');
     const res = await db.runAsync(
       `UPDATE detainees SET ${p.cols.map((c) => c + ' = ?').join(', ')}, updated_at = ? WHERE id = ?`,
@@ -471,7 +496,7 @@ export async function redetainPerson(
     const categoryId = requireText(input.categoryId, 'category_id');
     const admission = requireTimestamp(input.admissionDate, 'admission_date', now);
     const authority = (input.detainingAuthority ?? '').trim();
-    const dp = buildPatch(input.period as Record<string, unknown> | undefined, PERIOD_TEXT_FIELDS, PERIOD_INT_FIELDS);
+    const dp = buildPatch(await normalizeArrestingOfficer(db, input.period as Record<string, unknown> | undefined), PERIOD_TEXT_FIELDS, PERIOD_INT_FIELDS);
 
     const person = await db.getFirstAsync<{ id: string; full_name: string }>(
       'SELECT id, full_name FROM persons WHERE id = ?', [input.personId]
