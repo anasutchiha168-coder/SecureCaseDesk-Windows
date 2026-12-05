@@ -52,3 +52,13 @@ src/app/(tabs)/memos.tsx
 tests/export-formats.test.ts
 .github/workflows/apk-direct.yml
 src/services/memos.service.ts
+src/app/(tabs)/cases.tsx
+src/app/(tabs)/users.tsx
+src/modules/audit/audit-integration-tests.ts
+src/modules/cases/cases-actions.ts
+src/modules/cases/cases-schema.ts
+src/security/permissions.ts
+src/services/cases-actions.service.ts
+src/services/cases.service.ts
+src/services/stats.service.ts
+tests/cases-actions.test.ts
