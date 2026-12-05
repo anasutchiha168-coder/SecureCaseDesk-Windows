@@ -9,10 +9,10 @@ import { initAuditSchema } from '../src/database/audit-schema';
 import { initSyncSchema } from '../src/database/sync-schema';
 import { planImport, runImport, type RawRow } from '../src/modules/detainees/excel-import';
 import {
-  loadRegisterRows, buildDayRegister, movementsOfDay, fmtHijriYmd, fmtDMY, excelSerial, calendarDays, type RegisterRow,
+  loadRegisterRows, buildDayRegister, buildFullRegister, movementsOfDay, fmtHijriYmd, fmtDMY, excelSerial, calendarDays, type RegisterRow,
 } from '../src/modules/detainees/register-data';
 import { renderRegisterXlsx, REGISTER_HEADERS, REGISTER_SHEETS } from '../src/modules/detainees/register-xlsx';
-import { renderRegisterHtml, registerPdfCells, REGISTER_PDF_COLUMNS, registerPdfPageCount } from '../src/modules/detainees/register-html';
+import { renderRegisterHtml, renderFullRegisterHtml, fullRegisterPageCount, FULL_HELD_COLUMNS, FULL_RELEASED_COLUMNS, registerPdfCells, REGISTER_PDF_COLUMNS, registerPdfPageCount } from '../src/modules/detainees/register-html';
 import { verifyXlsxPackage } from '../src/modules/reports/reports-export-logic';
 
 const NOW = new Date(2026, 10, 23, 12, 0, 0).getTime();
@@ -111,6 +111,7 @@ describe('PDF (HTML) export', () => {
     serial: n, name: 'اسم ' + n, age: '30', idType: '', idNumber: '', phone: '', governorate: 'حجة', district: 'كشر', subDistrict: 'عزلة', residence: 'بيت',
     occupation: 'عامل', offense: 'سرقة', caseRole: '', reportNumber: '', authority: auth, admission: new Date(2026, 9, n, 9).getTime(), legalStatus: 'على ذمة النيابة',
     referral: null, place: '', exitDate: null, exitType: '', exitProcedure: '', exitSource: '', fate: 'سجين', notes: '', days: 3, classification: 'جرائم المال',
+    reference: 'ق-' + n, category: 'فئة', arrestingOfficer: '',
   });
   test('17 عموداً بترتيب النموذج و10 صفوف في الصفحة وصفحة إحصاء أخيرة', () => {
     assert.equal(REGISTER_PDF_COLUMNS.length, 17);
@@ -136,5 +137,61 @@ describe('PDF (HTML) export', () => {
     const r = mk(1); r.name = '<script>x</script>‮abc';
     const html = renderRegisterHtml(buildDayRegister([r], new Date(2026, 10, 23, 12).getTime()));
     assert.ok(!html.includes('<script>x') && !html.includes('‮'));
+  });
+});
+
+describe('PDF الكامل: المحتجزون + المفرج عنهم (القسم 4)', () => {
+  async function seededFull() {
+    const db = await seeded();
+    db.raw.exec(`UPDATE detainees SET arresting_officer_name = 'الملازم أحمد' WHERE full_name = 'سليم علي حسين جيلان'`);
+    db.raw.exec(`UPDATE detainees SET arresting_officer_name = 'الرائد خالد' WHERE full_name = 'خرج قبل أسبوع'`);
+    return loadRegisterRows(db as never, NOW);
+  }
+  test('الاستعلام يجلب كل الحالات مع رقم القيد والفئة والضابط الذي قام بالتوقيف', async () => {
+    const rows = await seededFull();
+    assert.equal(rows.length, 5);
+    const a = rows.find((r) => r.name === 'سليم علي حسين جيلان')!;
+    assert.equal(a.arrestingOfficer, 'الملازم أحمد');
+    assert.ok(a.reference.length > 0, 'رقم القيد');
+    assert.ok(a.category.length > 0, 'الفئة');
+  });
+  test('buildFullRegister: قسمان ولا يستبعد أحداً (بخلاف كشف اليوم)', async () => {
+    const rows = await seededFull();
+    const full = buildFullRegister(rows, NOW);
+    assert.equal(full.held.length, 3);
+    assert.equal(full.released.length, 2);
+    assert.equal(full.total, 5);
+    assert.ok(full.released.some((r) => r.name === 'خرج قبل أسبوع'), 'المفرج عنه قبل أسبوع يظهر');
+    assert.ok(!buildDayRegister(rows, NOW).groups.flatMap((g) => g.rows).some((r) => r.name === 'خرج قبل أسبوع'), 'كشف اليوم لم يتغير');
+    assert.ok(full.released[0].exitDate! >= full.released[1].exitDate!, 'الأحدث إفراجاً أولاً');
+  });
+  test('HTML: القسمان والأعمدة المطلوبة وبيانات المفرج عنهم والضابط', async () => {
+    const rows = await seededFull();
+    const full = buildFullRegister(rows, NOW);
+    const html = renderFullRegisterHtml(full);
+    assert.ok(html.includes('القسم الأول: المحتجزون حالياً ( 3 )'));
+    assert.ok(html.includes('القسم الثاني: المفرج عنهم ( 2 )'));
+    for (const c of ['رقم القيد', 'الفئة', 'التهمة', 'جهة الإيداع', 'تاريخ الإيداع', 'الحالة القانونية', 'تاريخ الإفراج', 'الضابط الذي قام بالتوقيف']) assert.ok(html.includes(c), c);
+    for (const n of ['خرج قبل أسبوع', 'خارج اليوم', 'سليم علي حسين جيلان', 'الملازم أحمد', 'الرائد خالد']) assert.ok(html.includes(n), n);
+    assert.equal((html.match(/<tr><td>/g) ?? []).length, 5);
+    assert.equal((html.match(/class="page"/g) ?? []).length, fullRegisterPageCount(full));
+    assert.equal(FULL_RELEASED_COLUMNS.length, FULL_HELD_COLUMNS.length + 1);
+  });
+  test('ترقيم الصفحات لقسم طويل وقسم فارغ يبقى ظاهراً', () => {
+    const mk = (n: number, exit: number | null): RegisterRow => ({
+      serial: n, name: 'اسم ' + n, age: '', idType: '', idNumber: '', phone: '', governorate: '', district: '', subDistrict: '', residence: '', occupation: '',
+      offense: 'سرقة', caseRole: '', reportNumber: '', authority: 'الجزائية', admission: new Date(2026, 9, 1).getTime(), legalStatus: '', referral: null, place: '',
+      exitDate: exit, exitType: exit ? 'تم الافراج عنه' : '', exitProcedure: '', exitSource: '', fate: exit ? 'خروج' : 'سجين', notes: '', days: 1, classification: '',
+      reference: 'ق' + n, category: 'ف', arrestingOfficer: '',
+    });
+    const longReleased = Array.from({ length: 25 }, (_, i) => mk(i + 1, new Date(2026, 10, 1 + (i % 20)).getTime()));
+    const f1 = buildFullRegister(longReleased, NOW);
+    const h1 = renderFullRegisterHtml(f1);
+    assert.equal(f1.held.length, 0);
+    assert.ok(h1.includes('لا يوجد محتجزون حالياً'), 'القسم الأول الفارغ يظهر');
+    assert.equal((h1.match(/<tr><td>/g) ?? []).length, 25);
+    assert.equal(fullRegisterPageCount(f1), 1 + 3 + 1); // قسم أول فارغ + 3 صفحات مفرج عنهم + إحصاء
+    const f2 = buildFullRegister([mk(1, null)], NOW);
+    assert.ok(renderFullRegisterHtml(f2).includes('لا توجد سجلات مفرج عنهم'));
   });
 });

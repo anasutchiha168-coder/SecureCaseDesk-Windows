@@ -33,6 +33,9 @@ export interface RegisterRow {
   notes: string;                // ملاحظة
   days: number;                 // عدد أيام الحجز
   classification: string;       // التبويب الفرعي للتصنيف القانوني (للإحصاء)
+  reference: string;            // رقم القيد (reference_number)
+  category: string;             // فئة المحتجز (detainee_categories)
+  arrestingOfficer: string;     // الضابط الذي قام بالتوقيف (منفصل عن الضابط المسؤول عن القضية)
 }
 
 export const FATE_HELD: RegisterRow['fate'] = 'سجين';
@@ -45,6 +48,7 @@ interface DbRow {
   admission_date: number; legal_status: string | null; prosecution_referral_date: number | null; place_of_detention: string | null;
   release_date: number | null; exit_type: string | null; exit_procedure: string | null; exit_directive_source: string | null;
   status: string; notes: string | null; sub_category: string | null;
+  reference_number: string | null; category_name: string | null; arresting_officer_name: string | null;
 }
 
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -63,10 +67,12 @@ export async function loadRegisterRows(db: DbLike, now: number): Promise<Registe
     `SELECT d.id, d.full_name, d.age_at_admission, p.id_type, p.id_number, p.phone, p.governorate, p.district, p.sub_district,
             p.current_residence, p.occupation, d.alleged_offense, d.case_role, d.report_number, d.detaining_authority,
             d.admission_date, d.legal_status, d.prosecution_referral_date, d.place_of_detention, d.release_date, d.exit_type,
-            d.exit_procedure, d.exit_directive_source, d.status, d.notes, k.sub_category
+            d.exit_procedure, d.exit_directive_source, d.status, d.notes, k.sub_category,
+            d.reference_number, dc.name AS category_name, d.arresting_officer_name
        FROM detainees d
        LEFT JOIN persons p ON p.id = d.person_id
        LEFT JOIN crime_classifications k ON k.id = d.classification_id
+       LEFT JOIN detainee_categories dc ON dc.id = d.category_id
       ORDER BY d.admission_date ASC, d.created_at ASC, d.id ASC`,
     []
   );
@@ -85,6 +91,7 @@ export async function loadRegisterRows(db: DbLike, now: number): Promise<Registe
       fate: held ? FATE_HELD : FATE_EXIT, notes: s(r.notes),
       days: calendarDays(r.admission_date, r.release_date ?? now),
       classification: s(r.sub_category),
+      reference: s(r.reference_number), category: s(r.category_name), arrestingOfficer: s(r.arresting_officer_name),
     };
   });
 }
@@ -201,4 +208,16 @@ export function buildDayRegister(all: readonly RegisterRow[], day: number): DayR
 export function movementsOfDay(all: readonly RegisterRow[], day: number): RegisterRow[] {
   const start = startOfDayTs(day); const end = endOfDayTs(day);
   return all.filter((r) => (r.admission >= start && r.admission <= end) || (r.exitDate !== null && r.exitDate >= start && r.exitDate <= end));
+}
+
+// ===== السجل الكامل (محتجزون حالياً + مفرج عنهم) لتصدير PDF =====
+// لا تصفية بالتاريخ ولا بالحالة: كل فترات الاحتجاز المحفوظة تدخل التقرير، وتُقسَّم فقط إلى قسمين.
+export interface FullRegister { day: number; held: RegisterRow[]; released: RegisterRow[]; summary: DaySummary; total: number }
+
+export function buildFullRegister(all: readonly RegisterRow[], day: number): FullRegister {
+  const held = all.filter((r) => r.fate === FATE_HELD)
+    .sort((a, b) => a.admission - b.admission || a.serial - b.serial);
+  const released = all.filter((r) => r.fate !== FATE_HELD)
+    .sort((a, b) => (b.exitDate ?? 0) - (a.exitDate ?? 0) || b.admission - a.admission || a.serial - b.serial);
+  return { day, held, released, summary: buildDayRegister(all, day).summary, total: all.length };
 }

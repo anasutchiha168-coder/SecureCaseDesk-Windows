@@ -14,9 +14,9 @@ import { can } from '@/security/permissions';
 import { requirePerm, ForbiddenError, type Session } from '@/security/guard';
 import { recordSystemEvent } from '@/modules/audit/audit-integration';
 import type { DbLike } from '@/modules/attachments/attachments-repo';
-import { loadRegisterRows, buildDayRegister } from '@/modules/detainees/register-data';
+import { loadRegisterRows, buildFullRegister } from '@/modules/detainees/register-data';
 import { renderRegisterXlsx } from '@/modules/detainees/register-xlsx';
-import { renderRegisterHtml } from '@/modules/detainees/register-html';
+import { renderFullRegisterHtml } from '@/modules/detainees/register-html';
 import { verifyXlsxPackage, REPORT_MIME, REPORT_UTI } from '@/modules/reports/reports-export-logic';
 import { safeFileName } from '@/modules/reports/reports-format';
 
@@ -55,7 +55,7 @@ export async function generateRegisterExport(session: Session | null | undefined
       target.create();
       target.writeSync(renderRegisterXlsx({ rows, day, createdAt: now })); // SDK 58: write() غير متزامنة
     } else {
-      const printed = await Print.printToFileAsync({ html: renderRegisterHtml(buildDayRegister(rows, day)), width: 842, height: 595 });
+      const printed = await Print.printToFileAsync({ html: renderFullRegisterHtml(buildFullRegister(rows, day)), width: 842, height: 595 });
       const src = new File(printed.uri);
       const out = await src.bytes();
       target.create();

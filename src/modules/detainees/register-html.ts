@@ -6,7 +6,7 @@
 import { escapeHtml as h } from '../reports/reports-format';
 import { BISMILLAH_JPEG, REPUBLIC_TITLE_JPEG, EMBLEM_JPEG } from './register-assets';
 import {
-  fmtDMY, fmtHijri, fmtHijriYmd, weekdayName, type DayRegister, type RegisterRow,
+  fmtDMY, fmtHijri, fmtHijriYmd, weekdayName, type DayRegister, type DaySummary, type FullRegister, type RegisterRow,
 } from './register-data';
 
 export const REGISTER_ROWS_PER_PAGE = 10;
@@ -106,20 +106,20 @@ function boxBlocks(title: string, items: readonly (readonly [string, number])[])
   return out;
 }
 
-function summaryBlocks(s: DayRegister['summary']): Block[] {
+function summaryBlocks(s: DaySummary, totals?: readonly (readonly [string, number])[]): Block[] {
   return [
     ...boxBlocks('الحركة اليومية', [['العدد السابق', s.previous], ['الدخـــول', s.entries], ['الافـــراج', s.exits], ['المتبقي', s.remaining]]),
     ...boxBlocks('حسب وضع السجين', s.byLegalStatus),
     ...boxBlocks('حسب جهة الإيداع', s.byAuthority),
     ...boxBlocks('حسب نوع القضية', s.byClassification),
     ...boxBlocks('حسب المديرية', s.byDistrict),
-    ...boxBlocks('الإجمالي', [['الاجمالي', s.remaining]]),
+    ...(totals ? boxBlocks('إجمالي السجل', totals) : boxBlocks('الإجمالي', [['الاجمالي', s.remaining]])),
   ];
 }
 
-function summaryPages(reg: DayRegister): string[] {
+function summaryPages(reg: { day: number; summary: DaySummary }, totals?: readonly (readonly [string, number])[]): string[] {
   const pages: string[] = []; let cur = ''; let used = 0;
-  for (const b of summaryBlocks(reg.summary)) {
+  for (const b of summaryBlocks(reg.summary, totals)) {
     if (used + b.mm > SUMMARY_FIRST_MM && cur) { pages.push(cur); cur = ''; used = 0; }
     cur += b.html; used += b.mm;
   }
@@ -142,4 +142,62 @@ export function renderRegisterHtml(reg: DayRegister): string {
 
 export function registerPdfPageCount(reg: DayRegister): number {
   return reg.groups.reduce((n, g) => n + Math.ceil(g.rows.length / REGISTER_ROWS_PER_PAGE), 0) + summaryPages(reg).length;
+}
+
+// ===== تصدير سجل المحتجزين الكامل: القسم الأول «المحتجزون حالياً» والقسم الثاني «المفرج عنهم» =====
+const DASH = '—';
+export const FULL_HELD_COLUMNS: readonly string[] = [
+  'م', 'الاسم', 'رقم القيد', 'الفئة', 'التهمة', 'جهة الإيداع', 'تاريخ الإيداع', 'الحالة القانونية', 'تاريخ الإفراج', 'الضابط الذي قام بالتوقيف',
+];
+export const FULL_RELEASED_COLUMNS: readonly string[] = [...FULL_HELD_COLUMNS, 'سبب الخروج'];
+const FULL_HELD_PCT = [3, 17, 8, 9, 13, 11, 8, 10, 8, 13];            // مجموعها 100
+const FULL_RELEASED_PCT = [3, 15, 7, 8, 11, 10, 8, 9, 8, 10, 11];     // مجموعها 100
+
+export function fullRegisterCells(r: RegisterRow, n: number, released: boolean): string[] {
+  const cells = [
+    String(n), r.name, r.reference || DASH, r.category || DASH, r.offense || DASH, r.authority || DASH,
+    fmtDMY(r.admission) || DASH, r.legalStatus || DASH, fmtDMY(r.exitDate) || DASH, r.arrestingOfficer || DASH,
+  ];
+  if (released) cells.push(r.exitProcedure || r.exitType || DASH);
+  return cells;
+}
+
+const FULL_CSS = `
+.empty { border: 1px dashed #555; text-align: center; font-size: 11pt; padding: 18mm 0; margin-top: 4mm; }
+h2.sec { text-align: right; font-size: 12.5pt; background: #dce6f1; border: 1px solid #555; padding: 1mm 3mm; margin: 0 0 1.5mm; }
+`;
+
+function fullTable(rows: readonly RegisterRow[], startNo: number, released: boolean): string {
+  const cols = released ? FULL_RELEASED_COLUMNS : FULL_HELD_COLUMNS;
+  const pct = released ? FULL_RELEASED_PCT : FULL_HELD_PCT;
+  const th = cols.map((c) => '<th>' + h(c) + '</th>').join('');
+  const colgroup = '<colgroup>' + pct.map((p) => '<col style="width:' + p + '%"/>').join('') + '</colgroup>';
+  const body = rows.map((r, i) => '<tr>' + fullRegisterCells(r, startNo + i, released)
+    .map((c, ci) => '<td' + (ci === 1 || ci === 4 ? ' class="r"' : '') + '>' + h(c) + '</td>').join('') + '</tr>').join('');
+  return '<table class="t">' + colgroup + '<thead><tr>' + th + '</tr></thead><tbody>' + body + '</tbody></table>';
+}
+
+function sectionPages(day: number, title: string, rows: readonly RegisterRow[], released: boolean, emptyText: string): string[] {
+  const head = header(day) + '<h2 class="sec">' + h(title + ' ( ' + rows.length + ' )') + '</h2>';
+  if (rows.length === 0) return [head + '<div class="empty">' + h(emptyText) + '</div>'];
+  return chunk(rows, REGISTER_ROWS_PER_PAGE).map((part, ci) => head + fullTable(part, ci * REGISTER_ROWS_PER_PAGE + 1, released));
+}
+
+function fullPages(reg: FullRegister): string[] {
+  return [
+    ...sectionPages(reg.day, 'القسم الأول: المحتجزون حالياً', reg.held, false, 'لا يوجد محتجزون حالياً'),
+    ...sectionPages(reg.day, 'القسم الثاني: المفرج عنهم', reg.released, true, 'لا توجد سجلات مفرج عنهم'),
+    ...summaryPages(reg, [['المحتجزون حالياً', reg.held.length], ['المفرج عنهم', reg.released.length], ['إجمالي السجل', reg.total]]),
+  ];
+}
+
+export function renderFullRegisterHtml(reg: FullRegister): string {
+  const pages = fullPages(reg);
+  const total = pages.length;
+  const body = pages.map((p, i) => '<div class="page">' + p + '<div class="ft">صفحة ' + (i + 1) + ' من ' + total + '</div></div>').join('');
+  return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><title>' + h(REGISTER_PDF_TITLE) + '</title><style>' + CSS + FULL_CSS + '</style></head><body>' + body + '</body></html>';
+}
+
+export function fullRegisterPageCount(reg: FullRegister): number {
+  return fullPages(reg).length;
 }
