@@ -309,6 +309,14 @@ export async function initDatabase() {
     });
   }
 
+  // SECURECASEDESK_DETAINEE_CAT_PENDING: فئة «رهن الإجراءات». إضافة فقط، تعمل على قواعد البيانات القديمة والجديدة، ولا تتكرر.
+  const PENDING_CATEGORY = '\u0631\u0647\u0646 \u0627\u0644\u0625\u062C\u0631\u0627\u0621\u0627\u062A';
+  await database.runAsync(
+    'INSERT INTO detainee_categories (id, name, is_active, created_at) ' +
+      'SELECT ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM detainee_categories WHERE name = ?)',
+    [Crypto.randomUUID(), PENDING_CATEGORY, Date.now(), PENDING_CATEGORY]
+  );
+
   await database.execAsync(`
     CREATE TABLE IF NOT EXISTS detainees (
       id TEXT PRIMARY KEY,
