@@ -49,6 +49,7 @@
     "test:attachments": "tsx --tsconfig tests/tsconfig.json --test tests/attachments.test.ts",
     "test:export-formats": "tsx --tsconfig tests/tsconfig.json --test tests/export-formats.test.ts",
     "test:attachments-ui": "tsx --tsconfig tests/tsconfig.json --test tests/attachments-ui.test.ts",
+    "test:reports-tab": "tsx --tsconfig tests/tsconfig.json --test tests/reports-tab.test.ts",
     "test:reports": "tsx --tsconfig tests/tsconfig.json --test tests/reports.test.ts",
     "test:reports-summary": "tsx --tsconfig tests/tsconfig.json --test tests/reports-summary.test.ts",
     "test:reports-export": "tsx --tsconfig tests/tsconfig.json --test tests/reports-export.test.ts",

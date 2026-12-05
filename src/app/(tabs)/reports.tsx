@@ -3,9 +3,8 @@
 // الصلاحيات هنا للعرض؛ الإنفاذ الفعلي في reports.service/reports-data.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, Alert, ActivityIndicator, TextInput } from 'react-native';
-import { router } from 'expo-router';
 import {
-  ArrowRight, BarChart3, FileText, FileType2, FileCheck2, FolderOpen, Users, Shield, ShieldCheck, Layers,
+  BarChart3, FileText, FileType2, FileCheck2, FolderOpen, Users, Shield, ShieldCheck, Layers,
   CalendarDays, Stamp, Printer, Share2, Trash2, Download, Check, Clock, Building2, Activity, ArrowUpRight, ArrowDownRight, Minus, Sparkles, Cpu,
 } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
@@ -28,7 +27,7 @@ import { shareReportFile, printReport, saveReportToDevice, ExportError, EXPORT_E
 import type { ReportFilters, ReportKind, ReportSummaryMode } from '@/modules/reports/reports-types';
 import { toArabicDigits } from '@/modules/attachments/attachments-ui-logic';
 import {
-  Screen, PageHeader, IconBtn, Card, Pill, MetaItem, StatStrip, SearchField, FilterChips, Btn, Field, Sheet, SectionTitle,
+  Screen, PageHeader, Card, Pill, MetaItem, StatStrip, SearchField, FilterChips, Btn, Field, Sheet, SectionTitle,
   type MiniStat, type ChipOpt,
 } from '@/components/ui/Kit';
 import { EmptyState, ErrorState } from '@/components/ui/States';
@@ -316,12 +315,7 @@ export default function ReportsScreen() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingBottom: 56 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={{ flexDirection: ROW, alignItems: 'center', paddingHorizontal: 18, paddingTop: 6, gap: 12 }}>
-          <IconBtn icon={ArrowRight} onPress={() => router.back()} label="رجوع" />
-          <View style={{ flex: 1, marginHorizontal: -18 }}>
-            <PageHeader title="التقارير والمستندات" subtitle="تقارير رسمية بصيغتي PDF وWord مع طباعة" icon={BarChart3} color={Palette.purple} />
-          </View>
-        </View>
+        <PageHeader title="التقارير والمستندات" subtitle="تقارير رسمية بصيغتي PDF وWord مع طباعة" icon={BarChart3} color={Palette.purple} />
 
         <StatStrip items={stats} />
 

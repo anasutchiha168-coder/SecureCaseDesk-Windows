@@ -67,7 +67,7 @@ const DEV = {
 } as const;
 
 const TAB_NAMES: Record<string, string> = {
-  index: 'الرئيسية', cases: 'القضايا', detainees: 'المحتجزون', memos: 'المذكرات', users: 'المستخدمون', audit: 'سجل التدقيق', settings: 'الإعدادات',
+  index: 'الرئيسية', cases: 'القضايا', detainees: 'المحتجزون', memos: 'المذكرات', reports: 'التقارير والمستندات', users: 'المستخدمون', audit: 'سجل التدقيق', settings: 'الإعدادات',
 };
 
 export default function SettingsScreen() {

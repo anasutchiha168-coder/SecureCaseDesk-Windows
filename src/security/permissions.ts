@@ -24,7 +24,7 @@ export type Permission =
   | 'ai.use'
   | 'ai.manage';
 
-export type TabName = 'index' | 'cases' | 'detainees' | 'memos' | 'settings' | 'users' | 'audit';
+export type TabName = 'index' | 'cases' | 'detainees' | 'memos' | 'reports' | 'settings' | 'users' | 'audit';
 
 export const ROLES: { key: Role; label: string; description: string }[] = [
   { key: 'admin', label: 'مدير النظام', description: 'صلاحيات كاملة على الوحدات المصرح بها' },
@@ -58,6 +58,7 @@ const TAB_PERMISSION: Record<TabName, Permission | null> = {
   cases: 'cases.view',
   detainees: 'detainees.view',
   memos: 'memos.view',
+  reports: 'dashboard.view', // تبويب التقارير: كل تقرير داخله مقيّد بصلاحيته (reports.service)
   settings: null,
   users: 'users.manage',
   audit: 'audit.view',

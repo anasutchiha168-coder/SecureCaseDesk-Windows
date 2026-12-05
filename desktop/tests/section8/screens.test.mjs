@@ -15,10 +15,10 @@ const EXT = ['', '.ts', '.tsx', '.js', '.json', '/index.ts', '/index.tsx', '/ind
 const resolves = (base) => EXT.some((e) => fs.existsSync(base + e) && fs.statSync(base + e).isFile());
 
 const SCREENS = [
-  'index', 'setup', 'reports', 'security-check', 'audit-report', 'audit-sync',
+  'index', 'setup', 'security-check', 'audit-report', 'audit-sync',
   'ai-drafting', 'ai-privacy', 'ai-search', 'ai-settings', 'ai-summary',
   'detainees-import', 'detainees-instructions',
-  '(tabs)/index', '(tabs)/cases', '(tabs)/detainees', '(tabs)/memos', '(tabs)/users', '(tabs)/audit', '(tabs)/settings',
+  '(tabs)/index', '(tabs)/cases', '(tabs)/detainees', '(tabs)/memos', '(tabs)/reports', '(tabs)/users', '(tabs)/audit', '(tabs)/settings',
 ];
 
 test('كل الشاشات المتوقعة (' + SCREENS.length + ') موجودة', () => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Tabs, Redirect, useSegments, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, FolderOpen, Users, FileText, Settings, UserPlus, ShieldCheck } from 'lucide-react-native';
+import { Home, FolderOpen, Users, FileText, Settings, UserPlus, ShieldCheck, BarChart3 } from 'lucide-react-native';
 import { View, Animated, Easing } from 'react-native';
 import { Colors, Palette, tint } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
@@ -117,6 +117,15 @@ export default function TabLayout() {
           title: 'المذكرات',
           href: show('memos'),
           tabBarIcon: ({ color, focused }) => <TabIcon focused={focused}><FileText color={color} size={21} /></TabIcon>,
+        }}
+      />
+      <Tabs.Screen
+        name="reports"
+        options={{
+          title: 'التقارير والمستندات',
+          tabBarLabel: 'التقارير', // قصير كي لا يزدحم الشريط؛ العنوان الكامل في رأس الشاشة وقائمة سطح المكتب
+          href: show('reports'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused}><BarChart3 color={color} size={21} /></TabIcon>,
         }}
       />
       <Tabs.Screen
