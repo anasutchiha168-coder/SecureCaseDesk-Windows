@@ -1,8 +1,11 @@
-// SECURECASEDESK_DETAINEES_V22_S9 - قارئ xlsx مبسّط: الورقة الأولى فقط، بلا مكتبات ثقيلة.
+// SECURECASEDESK_DETAINEES_V22_S9 + SECURECASEDESK_EXCEL_FLEX_V1
+// قارئ xlsx مرن بلا مكتبات ثقيلة: يكتشف صف العناوين ويطابق الأعمدة بالاسم مهما كان ترتيبها،
+// وإن لم يجد عناوين يعود إلى التخطيط القديم (البيانات من الصف 3 والاسم في العمود B).
 // هذا الملف نقي (يستقبل دالة قراءة ملفات من الأرشيف)؛ فكّ الضغط في xlsx-zip.ts.
 import type { RawRow } from './excel-import';
 
 export type ReadEntry = (path: string) => string | null;
+export type FieldKey = Exclude<keyof RawRow, 'excelRow' | 'extras'>;
 
 function unescapeXml(s: string): string {
   return s
@@ -60,25 +63,36 @@ function serialToIso(serial: number): string | null {
   return d.toISOString().slice(0, 10);
 }
 
-export function firstSheetPath(read: ReadEntry): string {
+// ---------- الأوراق ----------
+export interface SheetRef { name: string; path: string; hidden: boolean }
+
+export function listSheets(read: ReadEntry): SheetRef[] {
   const wb = read('xl/workbook.xml');
   const rels = read('xl/_rels/workbook.xml.rels');
   if (!wb || !rels) throw new Error('XLSX_INVALID');
-  const sheet = /<sheet\s[^>]*>/.exec(wb)?.[0];
-  const rid = sheet ? (attr(sheet, 'r:id') ?? attr(sheet, 'id')) : null;
-  if (!rid) throw new Error('XLSX_NO_SHEET');
+  const targets = new Map<string, string>();
   for (const m of rels.matchAll(/<Relationship\s[^>]*>/g)) {
-    if (attr(m[0], 'Id') === rid) {
-      const target = attr(m[0], 'Target') ?? '';
-      return target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
-    }
+    const id = attr(m[0], 'Id'); const target = attr(m[0], 'Target') ?? '';
+    if (id) targets.set(id, target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, ''));
   }
-  throw new Error('XLSX_NO_SHEET');
+  const out: SheetRef[] = [];
+  for (const m of wb.matchAll(/<sheet\s[^>]*>/g)) {
+    const rid = attr(m[0], 'r:id') ?? attr(m[0], 'id');
+    const path = rid ? targets.get(rid) : undefined;
+    if (!path) continue;
+    out.push({ name: unescapeXml(attr(m[0], 'name') ?? ''), path, hidden: /hidden/i.test(attr(m[0], 'state') ?? '') });
+  }
+  if (!out.length) throw new Error('XLSX_NO_SHEET');
+  return out;
+}
+
+export function firstSheetPath(read: ReadEntry): string {
+  return listSheets(read)[0].path;
 }
 
 /** يعيد خريطة صف ← (عمود ← نص) للخلايا غير الفارغة. التواريخ تُحوَّل إلى YYYY-MM-DD. */
-export function readSheetCells(read: ReadEntry): Map<number, Map<number, string>> {
-  const sheetXml = read(firstSheetPath(read));
+export function readSheetCells(read: ReadEntry, path?: string): Map<number, Map<number, string>> {
+  const sheetXml = read(path ?? firstSheetPath(read));
   if (!sheetXml) throw new Error('XLSX_NO_SHEET');
   const sst: string[] = [];
   const sstXml = read('xl/sharedStrings.xml');
@@ -103,7 +117,7 @@ export function readSheetCells(read: ReadEntry): Map<number, Map<number, string>
           else if (t === 'str' || t === 'e') val = t === 'e' ? null : unescapeXml(v);
           else if (t === 'b') val = v === '1' ? 'TRUE' : 'FALSE';
           else if (dateStyles.has(s)) val = serialToIso(Number(v));
-          else val = String(Number(v));
+          else val = /^-?\d+$/.test(v.trim()) ? v.trim() : String(Number(v)); // الأعداد الصحيحة الطويلة تبقى كما هي
         }
       }
       if (val !== null && val.trim() !== '') cells.set(colIndex(ref), val.trim());
@@ -113,25 +127,194 @@ export function readSheetCells(read: ReadEntry): Map<number, Map<number, string>
   return rows;
 }
 
-/** نفس منطق scripts/import/excel_to_json.py: البيانات من الصف 3، والاسم في العمود B شرط. */
-export function rowsToRaw(cells: Map<number, Map<number, string>>): RawRow[] {
-  const out: RawRow[] = [];
-  const nums = [...cells.keys()].filter((n) => n >= 3).sort((a, b) => a - b);
-  for (const n of nums) {
-    const r = cells.get(n) as Map<number, string>;
-    const c = (i: number): string | null => r.get(i) ?? null;
-    if (!c(1)) continue;
-    out.push({
-      excelRow: n, serial: c(0), name: c(1), age: c(2), idType: c(3), idNumber: c(4), phone: c(5),
-      governorate: c(6), district: c(7), subDistrict: c(8), residence: c(9), occupation: c(10), offense: c(11),
-      caseRole: c(12), reportNo: c(13), depositAuthority: c(14), admission: c(15), legalStatus: c(16),
-      referralDate: c(17), place: c(18), release: c(19), exitType: c(20), exitProcedure: c(21),
-      exitSource: c(22), fate: c(23), notes: c(24),
-    });
+// ---------- مطابقة العناوين ----------
+export function normHeader(s: string): string {
+  return s
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[:؛;*()[\]{}/\\_.,،؟?\-–—]+/g, ' ')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+// الترتيب مهم: الأدق أولاً. كل نمط يُطبَّق على العنوان بعد التطبيع.
+const RULES: readonly (readonly [FieldKey, RegExp])[] = [
+  ['exitSource', /مصدر التوجيه|توجيه.*(خروج|افراج)/],
+  ['exitProcedure', /اجراء(ات)? الخروج|سبب الخروج|سبب الافراج/],
+  ['exitType', /نوع الخروج|طريقه الخروج|نوع الافراج/],
+  ['release', /تاريخ (الخروج|الافراج|الاطلاق|الاخلاء)|^(الخروج|الافراج|release date|exit date)$/],
+  ['fate', /مصير/],
+  ['referralDate', /تاريخ.*(احاله|النيابه)/],
+  ['admission', /تاريخ (الايداع|الدخول|الحجز|الاحتجاز|الاعتقال|الايقاف)|^(الايداع|الدخول|admission date|entry date)$/],
+  ['reportNo', /رقم البلاغ|^البلاغ$/],
+  ['caseRole', /صفه/],
+  ['legalStatus', /وضع السجين|الوضع القانوني|الحاله القانونيه|^الوضع$/],
+  ['place', /مكان (الاحتجاز|الحجز|الايداع|السجن)/],
+  ['depositAuthority', /جهه (الايداع|الحجز|الاحتجاز|الضبط|التوقيف)|^(الجهه|deposit authority)$/],
+  ['idType', /نوع (الهويه|البطاقه|الوثيقه)/],
+  ['idNumber', /رقم (الهويه|البطاقه|الوثيقه|الشخصيه)|الرقم الوطني|^(id|id number)$/],
+  ['phone', /هاتف|جوال|موبايل|تلفون|telephone|phone|mobile/],
+  ['governorate', /^(المحافظه|محافظه|governorate)$/],
+  ['district', /^(المديريه|مديريه|district)$/],
+  ['subDistrict', /^(العزله|عزله|الناحيه|ناحيه)$/],
+  ['residence', /السكن|العنوان|محل الاقامه|مكان الاقامه|^address$/],
+  ['occupation', /^(العمل|المهنه|الوظيفه|occupation|job)$/],
+  ['offense', /^(القضيه|قضيه|التهمه|تهمه|الجريمه|جريمه|offense|charge)$|نوع القضيه|التهمه المنسوبه/],
+  ['age', /^(العمر|السن|age)$/],
+  ['notes', /ملاحظ|^notes?$|تعليق/],
+  ['name', /^(الاسم|اسم|name|full name)( |$)/],
+  ['serial', /^(م|ت|#|no|serial|مسلسل|المسلسل|التسلسل|رقم القيد|الرقم|رقم|رقم المسلسل|رقم السجين)$/],
+];
+const NAME_EXCLUDE = /ضابط|والد|الاب|الام|ابيه|امه|زوج/;
+// أعمدة نعرفها لكنها محسوبة في النظام فلا تُعدّ «بيانات إضافية».
+const KNOWN_IGNORED = /عدد ايام الحجز|مده الحجز|ايام الحجز|المده بالايام/;
+
+export const FIELD_LABELS: Record<FieldKey, string> = {
+  serial: 'م', name: 'الاسم', age: 'العمر', idType: 'نوع الهوية', idNumber: 'رقم الهوية', phone: 'رقم الهاتف',
+  governorate: 'المحافظة', district: 'المديرية', subDistrict: 'العزلة', residence: 'السكن الحالي', occupation: 'العمل',
+  offense: 'القضية/التهمة', caseRole: 'صفة السجين في القضية', reportNo: 'رقم البلاغ', depositAuthority: 'جهة الإيداع',
+  admission: 'تاريخ الإيداع', legalStatus: 'وضع السجين', referralDate: 'تاريخ الإحالة إلى النيابة', place: 'مكان الاحتجاز',
+  release: 'تاريخ الخروج', exitType: 'نوع الخروج', exitProcedure: 'إجراءات الخروج', exitSource: 'مصدر التوجيه بالخروج',
+  fate: 'مصير السجين', notes: 'ملاحظة',
+};
+const ALL_FIELDS = Object.keys(FIELD_LABELS) as FieldKey[];
+const KEY_FIELDS: readonly FieldKey[] = ['name', 'offense', 'depositAuthority', 'admission'];
+
+export function matchHeader(header: string): FieldKey | null {
+  const h = normHeader(header);
+  if (!h) return null;
+  for (const [field, re] of RULES) {
+    if (!re.test(h)) continue;
+    if (field === 'name' && NAME_EXCLUDE.test(h)) continue;
+    return field;
   }
-  return out;
+  return null;
+}
+
+export interface SheetInfo {
+  sheetName: string;
+  mode: 'header' | 'positional';
+  headerRow: number | null;
+  mapped: { field: FieldKey; header: string; column: number }[];
+  missingFields: FieldKey[];       // حقول النظام التي لا عمود لها في الملف
+  missingKeyFields: FieldKey[];    // أهم الحقول الناقصة (الاسم، التهمة، الجهة، تاريخ الإيداع)
+  extraHeaders: string[];          // أعمدة غير معروفة تُحفظ في ملاحظات السجل
+  rowsRead: number;
+  emptyRowsIgnored: number;
+}
+
+interface Detection { headerRow: number; byColumn: Map<number, FieldKey>; headers: Map<number, string>; score: number }
+
+function detectHeader(cells: Map<number, Map<number, string>>): Detection | null {
+  let best: Detection | null = null;
+  const rowNos = [...cells.keys()].sort((a, b) => a - b).slice(0, 15);
+  for (const n of rowNos) {
+    const r = cells.get(n) as Map<number, string>;
+    const byColumn = new Map<number, FieldKey>(); const used = new Set<FieldKey>(); const headers = new Map<number, string>();
+    for (const [col, text] of r) {
+      headers.set(col, text);
+      const f = matchHeader(text);
+      if (f && !used.has(f)) { byColumn.set(col, f); used.add(f); }
+    }
+    const score = used.size;
+    if (score >= 3 || (score >= 2 && used.has('name'))) {
+      if (!best || score > best.score) best = { headerRow: n, byColumn, headers, score };
+    }
+  }
+  return best;
+}
+
+const POSITIONAL: readonly FieldKey[] = [
+  'serial', 'name', 'age', 'idType', 'idNumber', 'phone', 'governorate', 'district', 'subDistrict', 'residence', 'occupation', 'offense',
+  'caseRole', 'reportNo', 'depositAuthority', 'admission', 'legalStatus', 'referralDate', 'place', 'release', 'exitType',
+  'exitProcedure', 'exitSource', 'fate', 'notes',
+];
+
+function emptyRaw(excelRow: number): RawRow {
+  const r = { excelRow } as Record<string, unknown>;
+  for (const f of ALL_FIELDS) r[f] = null;
+  return r as unknown as RawRow;
+}
+
+/** صف له قيمة مفيدة غير رقم المسلسل وحده؟ */
+function hasMeaning(r: RawRow): boolean {
+  for (const f of ALL_FIELDS) if (f !== 'serial' && r[f] !== null) return true;
+  return !!(r.extras && r.extras.length);
+}
+
+export function extractSheet(cells: Map<number, Map<number, string>>, sheetName = ''): { rows: RawRow[]; info: SheetInfo } {
+  const det = detectHeader(cells);
+  const rows: RawRow[] = []; let empty = 0;
+  const mapped: SheetInfo['mapped'] = [];
+  const extraHeaders: string[] = [];
+  let byColumn: Map<number, FieldKey>; let headers = new Map<number, string>(); let from: number;
+
+  if (det) {
+    byColumn = det.byColumn; headers = det.headers; from = det.headerRow + 1;
+    for (const [col, f] of byColumn) mapped.push({ field: f, header: (det.headers.get(col) ?? '').trim(), column: col });
+    for (const [col, text] of det.headers) if (!byColumn.has(col) && !KNOWN_IGNORED.test(normHeader(text))) extraHeaders.push(text);
+  } else {
+    byColumn = new Map(POSITIONAL.map((f, i) => [i, f] as const)); from = 3;
+    for (const [col, f] of byColumn) mapped.push({ field: f, header: '', column: col });
+  }
+
+  const nums = [...cells.keys()].filter((n) => n >= from).sort((a, b) => a - b);
+  for (const n of nums) {
+    const cr = cells.get(n) as Map<number, string>;
+    const r = emptyRaw(n); const extras: { header: string; value: string }[] = [];
+    let repeatedHeader = 0;
+    for (const [col, value] of cr) {
+      const f = byColumn.get(col);
+      if (f) {
+        r[f] = value;
+        if (det && matchHeader(value) === f) repeatedHeader++;
+      } else if (det) {
+        const header = (headers.get(col) ?? '').trim();
+        if (header && KNOWN_IGNORED.test(normHeader(header))) continue;
+        extras.push({ header: header || 'عمود ' + (col + 1), value });
+      }
+    }
+    if (det && repeatedHeader >= 3) { empty++; continue; }            // صف عناوين مكرر
+    if (extras.length) r.extras = extras;
+    if (!hasMeaning(r)) { empty++; continue; }                        // لا شيء يُستورد
+    rows.push(r);
+  }
+
+  const mappedSet = new Set(mapped.map((m) => m.field));
+  const missingFields = ALL_FIELDS.filter((f) => !mappedSet.has(f));
+  return {
+    rows,
+    info: {
+      sheetName, mode: det ? 'header' : 'positional', headerRow: det ? det.headerRow : null, mapped,
+      missingFields, missingKeyFields: KEY_FIELDS.filter((f) => !mappedSet.has(f)),
+      extraHeaders, rowsRead: rows.length, emptyRowsIgnored: empty,
+    },
+  };
+}
+
+/** يقارن الأوراق ويختار الأنسب (أعلى تطابق عناوين، ثم أكثر صفوفاً). */
+export function parseXlsxWorkbook(read: ReadEntry): { rows: RawRow[]; info: SheetInfo } {
+  const sheets = listSheets(read);
+  const visible = sheets.filter((s) => !s.hidden);
+  const candidates = visible.length ? visible : sheets;
+  let best: { rows: RawRow[]; info: SheetInfo } | null = null;
+  let bestScore = -1;
+  let firstReadable: SheetRef | null = null;
+  for (const s of candidates) {
+    if (!read(s.path)) continue;
+    firstReadable = firstReadable ?? s;
+    const res = extractSheet(readSheetCells(read, s.path), s.name);
+    const score = (res.info.mode === 'header' ? 1_000_000 + res.info.mapped.length * 1000 : 0) + res.rows.length;
+    if (score > bestScore && (res.rows.length > 0 || best === null)) { best = res; bestScore = score; }
+  }
+  if (!best || !firstReadable) throw new Error('XLSX_NO_SHEET');
+  return best;
 }
 
 export function parseXlsxRows(read: ReadEntry): RawRow[] {
-  return rowsToRaw(readSheetCells(read));
+  return parseXlsxWorkbook(read).rows;
+}
+
+/** للتوافق مع الاختبارات القديمة: التخطيط الموضعي القديم لصفوف خلايا جاهزة. */
+export function rowsToRaw(cells: Map<number, Map<number, string>>): RawRow[] {
+  return extractSheet(cells).rows;
 }

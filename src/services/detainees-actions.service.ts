@@ -75,3 +75,9 @@ export async function importDetaineesPlan(session: Session | null | undefined, p
   const s = requirePerm(session, 'detainees.manage');
   return xl.runImport(await coreDb(), String(s.userId), plan, { exitTypes: EXIT_TYPES, newId: ctx.newId });
 }
+
+// SECURECASEDESK_EXCEL_FLEX_V1 - فحص التكرار مقابل قاعدة البيانات قبل الاستيراد (قراءة فقط).
+export async function checkImportDuplicates(session: Session | null | undefined, plan: xl.ImportPlan) {
+  requirePerm(session, 'detainees.manage');
+  return xl.findExistingDuplicates(await coreDb(), plan);
+}

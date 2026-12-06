@@ -74,7 +74,7 @@ describe('mapping helpers', () => {
 });
 
 describe('planImport', () => {
-  test('skips invalid rows with a reason and never throws', () => {
+  test('never rejects a readable row: gaps get clear placeholders + warnings; only empty rows are skipped', () => {
     const p = plan([
       raw({ excelRow: 3 }),
       raw({ excelRow: 4, name: null, serial: '11' }),
@@ -83,10 +83,22 @@ describe('planImport', () => {
       raw({ excelRow: 7, serial: '14', admission: '2026-12-30' }),
       raw({ excelRow: 8, serial: '15', fate: 'سجين', release: '2026-11-03' }),
       raw({ excelRow: 9, serial: '16', fate: 'خروج', release: null }),
+      { ...raw({ excelRow: 10, serial: '17' }), name: null, age: null, governorate: null, district: null, residence: null, occupation: null,
+        offense: null, caseRole: null, depositAuthority: null, admission: null, legalStatus: null, place: null, fate: null },
     ]);
-    assert.equal(p.summary.imported, 1);
-    assert.equal(p.summary.skipped.length, 6);
-    assert.ok(p.summary.skipped.every((s) => s.reason.length > 0));
+    assert.equal(p.summary.imported, 7);
+    assert.equal(p.summary.skipped.length, 1);
+    assert.equal(p.summary.skipped[0].excelRow, 10);
+    const by = (n: number) => p.records.find((r) => r.excelRow === n)!;
+    assert.equal(by(4).fullName, 'غير محدد'); assert.ok(by(4).nameMissing);
+    assert.equal(by(5).admissionKnown, false); assert.ok(by(5).flags.some((f) => f.includes('تاريخ الإيداع غير موجود')));
+    assert.equal(by(6).releaseTs, null); assert.equal(by(6).held, true);
+    assert.ok(by(6).flags.some((f) => f.includes('قبل تاريخ الإيداع')));
+    assert.ok(by(7).flags.some((f) => f.includes('المستقبل')));
+    assert.ok(by(8).flags.some((f) => f.includes('«سجين»')));
+    assert.ok(by(9).flags.some((f) => f.includes('«خروج»')));
+    assert.ok(p.summary.incomplete >= 2);
+    assert.ok(p.summary.warnings.length >= 5);
   });
   test('field mapping: legal status, id type, zero phone, original text kept', () => {
     const p = plan([
@@ -150,14 +162,17 @@ describe('runImport', () => {
     assert.equal(count(db, `SELECT COUNT(*) AS c FROM detainees WHERE reference_number = '2/2'`), 1);
   });
 
-  test('a second run is refused, collisions abort with nothing written', async () => {
+  test('a second run is allowed; colliding references are renamed (old rows untouched); blockRerun still available', async () => {
     const db = await setup();
     await run(db, plan(rows()));
-    await assert.rejects(() => run(db, plan(rows())), /IMPORT_ALREADY_DONE/);
-    const db2 = await setup();
-    await run(db2, plan([raw({ serial: '9' })]));
-    await assert.rejects(() => run(db2, plan([raw({ serial: '9', name: 'x' })]), 'u1', { allowRerun: true }), /IMPORT_REFERENCE_COLLISION:9/);
-    assert.equal(count(db2, 'SELECT COUNT(*) AS c FROM persons'), 1);
+    const r2 = await run(db, plan(rows()));
+    assert.equal(r2.persons, 3);
+    assert.equal(r2.renamedReferences.length, 3);
+    assert.equal(count(db, 'SELECT COUNT(*) AS c FROM persons'), 6);
+    assert.equal(count(db, `SELECT COUNT(*) AS c FROM detainees WHERE reference_number = '2~2'`), 1);
+    assert.ok(String(one(db, `SELECT notes FROM detainees WHERE reference_number = '2~2'`).notes).includes('موجود مسبقاً'));
+    await assert.rejects(() => run(db, plan(rows()), 'u1', { blockRerun: true }), /IMPORT_ALREADY_DONE/);
+    assert.equal(count(db, 'SELECT COUNT(*) AS c FROM persons'), 6);
   });
 
   test('forbidden for a viewer and empty plan is refused; nothing written', async () => {
