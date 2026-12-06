@@ -64,3 +64,5 @@ src/services/stats.service.ts
 tests/cases-actions.test.ts
 src/app/(tabs)/_layout.tsx
 src/app/(tabs)/settings.tsx
+
+src/app/reports.tsx
