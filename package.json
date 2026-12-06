@@ -87,7 +87,8 @@
     "test:cases-migration": "tsx --tsconfig tests/tsconfig.json --test tests/cases-migration-live.test.ts",
     "test:excel-import": "tsx --tsconfig tests/tsconfig.json --test tests/excel-import.test.ts",
     "test:detainees-integrity": "tsx --tsconfig tests/tsconfig.json --test tests/detainees-integrity.test.ts",
-    "test:xlsx-reader": "tsx --tsconfig tests/tsconfig.json --test tests/xlsx-reader.test.ts tests/xlsx-zip.test.ts"
+    "test:xlsx-reader": "tsx --tsconfig tests/tsconfig.json --test tests/xlsx-reader.test.ts tests/xlsx-zip.test.ts",
+    "test:section6": "tsx --tsconfig tests/tsconfig.json --test tests/section6-acceptance.test.ts"
   },
   "private": true
 }
