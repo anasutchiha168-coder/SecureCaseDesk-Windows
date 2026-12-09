@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ScdError } = require('./errors.cjs');
 const rec = require('./license-record.cjs');
+const period = require('./license-period.cjs'); // 3.2.4
 
 function createFileRecordStore({ file, fsImpl = fs } = {}) {
   if (typeof file !== 'string' || !file) throw new ScdError('INVALID_PAYLOAD', 'file مطلوب');
@@ -43,13 +44,14 @@ function createFileRecordStore({ file, fsImpl = fs } = {}) {
   }
 
   // استبدال ذرّي لسجل موجود (تجديد/تغيير حالة). الحقول الثابتة لا تتغير.
-  function replace(next) {
+  function replace(next, opts = {}) {
     const cur = read();
     if (!cur) throw new ScdError('RECORD_NOT_FOUND', 'لا يوجد سجل تفعيل لاستبداله');
     const text = rec.serialize(next);
     for (const k of rec.IMMUTABLE) {
       if (next[k] !== cur[k]) throw new ScdError('RECORD_IMMUTABLE_VIOLATION', `لا يجوز تغيير ${k} بعد التفعيل الأول`);
     }
+    if (!opts || opts.renewal !== true) period.assertPeriodUnchanged(cur, next); // 3.2.4: لا تمديد بتعديل عادي (بعد فحص الهوية الثابتة)
     const tmp = writeTmp(text);
     try { fsImpl.renameSync(tmp, file); } finally { cleanup(tmp); }
     return rec.parse(text);

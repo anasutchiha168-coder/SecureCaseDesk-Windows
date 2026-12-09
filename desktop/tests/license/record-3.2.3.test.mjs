@@ -126,7 +126,7 @@ test('replace: يغيّر الحالة/الانتهاء ويثبّت الهوي�
   assert.equal(code(() => s.replace(R.createRecord(base()))), 'RECORD_NOT_FOUND');
   s.createExclusive(R.createRecord(base()));
   const renewed = R.createRecord({ ...base(), status: 'SUSPENDED', validUntil: '2027-03-01T00:00:00.000Z', durationDays: 80 });
-  const out = s.replace(renewed);
+  const out = s.replace(renewed, { renewal: true }); // 3.2.4: التجديد صريح؛ التعديل العادي لا يغيّر الفترة
   assert.equal(out.status, 'SUSPENDED');
   assert.equal(createFileRecordStore({ file }).read().validUntil, '2027-03-01T00:00:00.000Z');
   assert.equal(createFileRecordStore({ file }).read().activatedAt, '2026-12-10T08:00:00.000Z');

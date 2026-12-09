@@ -7,6 +7,7 @@
 //   4) فشل مغلق: لا مُتحقِّق (validateActivation) = لا تفعيل. تعذّر قراءة السجل = لا تفعيل.
 // لا يعتمد هذا الملف على Electron ولا على القرص: التخزين الفعلي (3.2.5) والمعرّف (3.2.2) يُحقنان لاحقاً.
 const { ScdError } = require('./errors.cjs');
+const periodApi = require('./license-period.cjs'); // 3.2.4
 
 const SCHEMA = 1;
 const DEFAULT_PERIOD_DAYS = 30;
@@ -14,6 +15,7 @@ const DEFAULT_PERIOD_DAYS = 30;
 const PHASE = Object.freeze({
   NOT_ACTIVATED: 'NOT_ACTIVATED', // لم يحدث تفعيل ناجح — العدّاد لم يبدأ
   ACTIVE: 'ACTIVE',               // تم التفعيل — العدّاد بدأ من activatedAt
+  PERIOD_INVALID: 'PERIOD_INVALID', // 3.2.4: تواريخ السجل لا تطابق معادلة المدة (تلاعب) — لا صلاحية
   UNREADABLE: 'UNREADABLE',       // تعذّرت قراءة السجل — لا يُمنح تفعيل جديد (تعالجه 3.2.6)
 });
 
@@ -23,7 +25,7 @@ const PASSIVE_EVENTS = Object.freeze(['install', 'launch', 'login-screen']);
 const err = (code, msg) => new ScdError(code, msg);
 
 function createActivationManager(opts = {}) {
-  const { store, getInstallationId, validateActivation, logger } = opts;
+  const { store, getInstallationId, validateActivation, logger, buildRecord } = opts; // 3.2.4: buildRecord اختياري
   const now = typeof opts.now === 'function' ? opts.now : Date.now;
   if (!store || typeof store.read !== 'function' || typeof store.createExclusive !== 'function') {
     throw err('INVALID_PAYLOAD', 'store يجب أن يوفّر read() و createExclusive()');
@@ -43,8 +45,18 @@ function createActivationManager(opts = {}) {
     return rec;
   }
 
+  // 3.2.4: سجل schema 2 يُضاف إليه تقييم الفترة (تواريخ + أيام متبقية). السجل القديم schema 1 كما كان.
+  function activeView(rec) {
+    const base = { phase: PHASE.ACTIVE, countdownStarted: true, activatedAt: rec.activatedAt, installationId: rec.installationId, periodDays: rec.durationDays !== undefined ? rec.durationDays : rec.periodDays };
+    if (rec.schema !== 2) return base;
+    try { return { ...base, period: periodApi.evaluatePeriod(rec, Number(now())) }; } catch {
+      log('warn', 'license: period inconsistent');
+      return { ...base, phase: PHASE.PERIOD_INVALID, period: null };
+    }
+  }
+
   const view = (rec) => (rec
-    ? { phase: PHASE.ACTIVE, countdownStarted: true, activatedAt: rec.activatedAt, installationId: rec.installationId, periodDays: rec.periodDays }
+    ? activeView(rec)
     : { phase: PHASE.NOT_ACTIVATED, countdownStarted: false, activatedAt: null, installationId: null, periodDays: DEFAULT_PERIOD_DAYS });
 
   function getStatus() {
@@ -86,7 +98,14 @@ function createActivationManager(opts = {}) {
 
     const t = Number(now());
     if (!Number.isFinite(t) || t <= 0) throw err('CLOCK_INVALID', 'الساعة غير صالحة');
-    const record = { schema: SCHEMA, installationId: id, activatedAt: new Date(t).toISOString(), periodDays: DEFAULT_PERIOD_DAYS };
+    const activatedAt = new Date(t).toISOString();
+    let record;
+    if (typeof buildRecord === 'function') { // 3.2.4: سجل كامل بتواريخ محسوبة بالمعادلة الموحّدة؛ أي فشل قبل الكتابة = لا عدّاد
+      record = buildRecord({ installationId: id, activatedAt, request });
+      if (!record || record.installationId !== id || record.activatedAt !== activatedAt) throw err('RECORD_INVALID', 'السجل المبني لا يطابق التثبيت أو لحظة التفعيل');
+    } else {
+      record = { schema: SCHEMA, installationId: id, activatedAt, periodDays: DEFAULT_PERIOD_DAYS };
+    }
 
     let created;
     try { created = store.createExclusive(record); } catch { throw err('STORE_UNREADABLE', 'تعذّرت كتابة سجل التفعيل'); }
