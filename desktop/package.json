@@ -39,7 +39,7 @@
     "verify:package": "node scripts/verify-package.mjs",
     "verify:installer": "node scripts/verify-installer.mjs",
     "test:section9": "node --test \"tests/section9/*.test.mjs\"",
-    "verify:section9": "node scripts/verify-backup.mjs && node scripts/check-shims.mjs && node scripts/check-rnweb-compat.mjs && node --test \"tests/electron/*.test.mjs\" && node --experimental-strip-types --test \"tests/web/*.test.mjs\" && node --test \"tests/section8/*.test.mjs\" \"tests/section9/*.test.mjs\"",
+    "verify:section9": "node scripts/verify-backup.mjs && node scripts/check-shims.mjs && node scripts/check-rnweb-compat.mjs && node --test \"tests/electron/*.test.mjs\" && node --experimental-strip-types --test \"tests/web/*.test.mjs\" && node --test \"tests/section8/*.test.mjs\" \"tests/section9/*.test.mjs\" && npm run test:license",
     "test:license": "node --test \"tests/license/*.test.mjs\"",
     "test:license-gate": "node --test \"tests/license/gate-3.2.7.test.mjs\""
   },

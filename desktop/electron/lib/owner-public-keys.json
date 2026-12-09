@@ -1,3 +1,8 @@
 {
-  "keys": []
+  "keys": [
+    {
+      "kid": "owner-2026-12-09-1",
+      "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvE/uGH3K9FkiVXOCVNcf0vk4AIDyWrpMUMfZV40REKw=\n-----END PUBLIC KEY-----\n"
+    }
+  ]
 }
