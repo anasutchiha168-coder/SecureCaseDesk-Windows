@@ -222,10 +222,41 @@ function createVaultStore(opts = {}) {
     writeAll(plaintext, cur.rev + 1, sig);
     return rec.parse(plaintext);
   }
-  return { read, createExclusive, replace, inspect };
+
+  // 3.2.6 — استرداد إداري: يُسمح به فقط حين يكون الفحص يرمي خطأً قابلاً للاسترداد (تلف/حذف/تراجع/جهاز آخر).
+  // سجل سليم (OK/RECOVERED/NONE) ← RECOVERY_NOT_NEEDED. المتحقق من حزمة المالك يتم في license-restore.cjs؛ هنا حارس إضافي + كتابة آمنة.
+  // قبل أي كتابة تُحجَر النسخ القائمة (quarantine) فلا يضيع أثر؛ فشل الحجر يوقف الاسترداد. المراجعة الجديدة أعلى من أي مرساة.
+  const RECOVERABLE = Object.freeze(['LICENSE_TAMPERED', 'LICENSE_DELETED', 'LICENSE_ROLLBACK', 'LICENSE_SIGNATURE_INVALID', 'LICENSE_MISMATCH']);
+  function recover(next, o = {}) {
+    let broken = null;
+    try { inspect(); } catch (e) { broken = e; }
+    if (!broken) throw err('RECOVERY_NOT_NEEDED', 'الترخيص سليم؛ لا حاجة للاسترداد');
+    if (!RECOVERABLE.includes(broken.code)) throw broken; // مفتاح غير متاح/مواضع غير قابلة للكتابة: مشكلة بيئة لا استرداد
+    const plaintext = rec.serialize(next);
+    if (typeof getExpectedInstallationId === 'function') {
+      let id; try { id = getExpectedInstallationId(); } catch { id = null; }
+      if (next.installationId !== id) throw err('LICENSE_MISMATCH', 'الترخيص المُسترد يخص تثبيتاً آخر');
+    }
+    period.verifyPeriod(next); // PERIOD_TAMPERED إن لم تطابق التواريخ معادلة 3.2.4
+    const ownerSig = (o && o.ownerSig) || null;
+    checkSig(plaintext, ownerSig);
+    const k = key();
+    let top = 0;
+    for (const s of markers.filter(avail)) { const r = readSlot(s); const m = r.st === 'present' ? parseMark(r.text, k) : null; if (m && m.rev > top) top = m.rev; }
+    for (const s of records.filter(avail)) { const r = readSlot(s); const u = r.st === 'present' ? unseal(r.text, k) : null; if (u && u.ok && u.rev > top) top = u.rev; }
+    const snap = [];
+    for (const s of [...records, ...markers].filter(avail)) { const r = readSlot(s); if (r.st === 'present') snap.push({ name: s.name, text: r.text }); }
+    if (snap.length && typeof o.quarantine === 'function') {
+      try { o.quarantine(snap, { rev: top + 1, reason: broken.code }); } catch { throw err('RECOVERY_QUARANTINE_FAILED', 'تعذّر حجر النسخ القديمة؛ أُوقف الاسترداد دون تغيير'); }
+    } else if (snap.length && o.allowNoQuarantine !== true) throw err('RECOVERY_QUARANTINE_FAILED', 'لا آلية حجر للنسخ القديمة');
+    writeAll(plaintext, top + 1, ownerSig);
+    return Object.freeze({ record: rec.parse(plaintext), rev: top + 1, previous: broken.code });
+  }
+  return { read, createExclusive, replace, inspect, recover };
 }
 
 module.exports = {
   createVaultStore, createDefaultSlots, assertOutsideInstall, fileSlot, secureSlot, registrySlot,
   SECURE_RECORD_KEY, REG_MARK_VALUE, VERSION,
+  RECOVERABLE_CODES: ['LICENSE_TAMPERED', 'LICENSE_DELETED', 'LICENSE_ROLLBACK', 'LICENSE_SIGNATURE_INVALID', 'LICENSE_MISMATCH'],
 };
