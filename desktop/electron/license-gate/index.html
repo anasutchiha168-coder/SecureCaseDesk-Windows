@@ -18,6 +18,7 @@
     <dt>المالك</dt><dd id="ownerName">—</dd>
     <dt>تاريخ التفعيل</dt><dd id="activatedAt">—</dd>
     <dt>تاريخ الانتهاء</dt><dd id="validUntil">—</dd>
+    <dt>المتبقي</dt><dd id="remaining">—</dd>
   </dl>
 
   <section id="activate" hidden>
@@ -39,6 +40,18 @@
     <textarea id="requestText" readonly hidden rows="6"></textarea>
   </section>
 
+  <section id="renewal" hidden>
+    <h2>التجديد</h2>
+    <p class="hint">لا يعمل البرنامج بعد انتهاء الترخيص حتى يُجدَّد. أرسل رمز التثبيت الظاهر أعلاه إلى مالك البرنامج ليصدر لك ترخيصاً جديداً. بياناتك محفوظة ولم تُحذف.</p>
+  </section>
+
+  <section id="export" hidden>
+    <h2>نسخة احتياطية من بياناتك</h2>
+    <p class="hint">يمكنك حفظ نسخة كاملة من بياناتك (القضايا والمحتجزين والمذكرات والمرفقات) في مجلد تختاره حتى مع انتهاء الترخيص. تُنسخ البيانات كما هي مشفّرة، ولا تُفتح إلا على هذا الجهاز وبحساب Windows نفسه.</p>
+    <button id="btnExport" type="button">تصدير نسخة احتياطية</button>
+    <p id="exportResult" class="ok" role="status" hidden></p>
+  </section>
+
   <p id="error" class="error" role="alert" hidden></p>
   <footer>
     <button id="btnRetry" type="button" class="ghost">إعادة التحقق</button>
@@ -46,6 +59,7 @@
   </footer>
   <p class="safe">بيانات القضايا والمحتجزين والمذكرات محفوظة على هذا الجهاز ولا تُحذف بسبب حالة الترخيص.</p>
 </main>
+<script src="/notice-core.js"></script>
 <script src="/gate.js"></script>
 </body>
 </html>

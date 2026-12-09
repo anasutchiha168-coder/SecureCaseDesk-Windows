@@ -22,3 +22,4 @@ button.ghost { background: transparent; color: var(--text); border: 1px solid va
 button:disabled { opacity: .5; cursor: default; }
 .row, footer { display: flex; gap: 10px; flex-wrap: wrap; }
 .error { color: var(--err); line-height: 1.7; }
+.ok { color: #6bd68a; line-height: 1.8; word-break: break-all; }

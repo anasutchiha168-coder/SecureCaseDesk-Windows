@@ -21,6 +21,7 @@ const CHANNELS = Object.freeze({
   'scd:share:reveal': 5, 'scd:share:available': 5,
   // الجزء 3.2.7: الترخيص (متاحة دائماً؛ بقية القنوات يحرسها license-gate)
   'scd:license:status': 3, 'scd:license:activate': 3, 'scd:license:recovery-request': 3, 'scd:license:recovery-apply': 3,
+  'scd:license:export-backup': 3, // 3.3
 });
 
 // أحداث main → renderer المسموحة (للاشتراك عبر scd.on).

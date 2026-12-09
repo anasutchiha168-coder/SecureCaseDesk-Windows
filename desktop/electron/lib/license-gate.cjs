@@ -128,19 +128,26 @@ function createLicenseGate(opts = {}) {
     }
   }
 
+  // 3.3: الأيام المتبقية تُحسب عند كل طلب من السجل المعتمد (بلا قرص)، لا من لحظة الإقلاع فتبقى صحيحة في الجلسات الطويلة.
+  function livePeriod(d) {
+    if (!d.allowed || !d.record) return d.period;
+    try { return periodApi.evaluatePeriod(d.record, Number(now())); } catch { return d.period; }
+  }
+
   // ما تراه الواجهة: لا مفاتيح ولا مسارات ولا معرّف تثبيت خام.
   function status() {
     if (!decision || decision.reason === REASON.CLOCK_ROLLBACK) refresh();
     isAllowed();
     const d = decision;
     let displayCode = null; try { displayCode = getDisplayCode(); } catch { displayCode = null; }
-    const p = d.period;
+    const p = livePeriod(d);
     return Object.freeze({
       allowed: d.allowed, reason: d.reason, message: MESSAGES[d.reason] || MESSAGES.STORE_ERROR, code: d.code,
       canActivate: d.canActivate, canRequestRecovery: d.canRequestRecovery, displayCode,
+      canExportData: !d.allowed && d.reason !== REASON.NOT_ACTIVATED, // 3.3: التصدير لا يُمنع بسبب الترخيص
       licenseId: d.record ? d.record.licenseId : null, ownerName: d.record ? d.record.ownerName : null,
       activatedAt: d.record ? d.record.activatedAt : null, validUntil: p ? p.validUntil : (d.record ? d.record.validUntil : null),
-      durationDays: d.record ? d.record.durationDays : null, remainingDays: p ? p.remainingDays : null,
+      durationDays: d.record ? d.record.durationDays : null, remainingDays: p ? p.remainingDays : null, remainingMs: p ? p.remainingMs : null,
     });
   }
 
@@ -172,7 +179,7 @@ function createLockedGate(code = 'LICENSE_INIT_FAILED') {
       throw new ScdError('LICENSE_REQUIRED', MESSAGES.STORE_ERROR);
     },
     guardPayload() {},
-    status: () => Object.freeze({ allowed: false, reason: d.reason, message: MESSAGES.STORE_ERROR, code, canActivate: false, canRequestRecovery: false, displayCode: null, licenseId: null, ownerName: null, activatedAt: null, validUntil: null, durationDays: null, remainingDays: null }),
+    status: () => Object.freeze({ allowed: false, reason: d.reason, message: MESSAGES.STORE_ERROR, code, canActivate: false, canRequestRecovery: false, displayCode: null, licenseId: null, ownerName: null, activatedAt: null, validUntil: null, durationDays: null, remainingDays: null, remainingMs: null, canExportData: true }),
     activate: async () => { throw new ScdError('ACTIVATION_NOT_ALLOWED', MESSAGES.STORE_ERROR); },
   };
 }

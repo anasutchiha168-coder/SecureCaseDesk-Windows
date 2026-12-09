@@ -16,6 +16,7 @@ const INVOKE = new Set([
   'scd:print:to-pdf', 'scd:print:print',
   'scd:share:reveal', 'scd:share:available',
   'scd:license:status', 'scd:license:activate', 'scd:license:recovery-request', 'scd:license:recovery-apply',
+  'scd:license:export-backup',
   // </CHANNELS>
 ]);
 const EVENTS = new Set(['scd:event:window-state']);

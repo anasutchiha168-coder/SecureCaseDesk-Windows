@@ -17,6 +17,17 @@ function registerLicense(add, ctx) {
 
   add('scd:license:status', none, () => L.gate.status());
 
+  // 3.3: تصدير نسخة احتياطية خام بعد انتهاء الترخيص. القناة مفتوحة (بادئة scd:license:) وتُرفض أثناء سريان الترخيص.
+  add('scd:license:export-backup', none, async () => {
+    if (L.gate.isAllowed()) throw new ScdError('EXPORT_NOT_NEEDED', 'الترخيص ساري؛ استخدم النسخ الاحتياطي من داخل البرنامج.');
+    if (!L.gate.status().canExportData) throw new ScdError('EXPORT_NOT_ALLOWED', 'لا توجد بيانات لتصديرها قبل التفعيل الأول.');
+    if (!L.exporter || !ctx.dialog) throw new ScdError('EXPORT_NOT_ALLOWED', 'خدمة التصدير غير متاحة على هذا الجهاز.');
+    const res = await ctx.dialog.showOpenDialog(win(), { title: 'اختر مجلد حفظ النسخة الاحتياطية', properties: ['openDirectory', 'createDirectory'] });
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) return { outcome: 'CANCELED' };
+    const out = await L.exporter.exportTo(res.filePaths[0]);
+    return { outcome: 'EXPORTED', folder: out.folder, fileCount: out.fileCount, totalBytes: out.totalBytes };
+  });
+
   add('scd:license:activate', (p) => {
     const o = object(p); exact(o, ['ownerName', 'confirmed']);
     if (o.confirmed !== true) throw bad('يجب تأكيد التفعيل صراحةً');

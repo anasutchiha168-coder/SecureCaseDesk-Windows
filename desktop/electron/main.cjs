@@ -18,6 +18,8 @@ const { createSecureService, createAuthService, sessionTtlMs } = require('./lib/
 const { execFileSync } = require('node:child_process');
 const { createLicenseService } = require('./lib/license-service.cjs'); // الجزء 3.2.7
 const { createLockedGate } = require('./lib/license-gate.cjs');
+const { createDataExporter } = require('./lib/license-export.cjs'); // الجزء 3.3
+const { injectLicenseBanner } = require('./lib/license-banner.cjs');
 
 const SMOKE = process.env.SCD_SMOKE === '1';
 const DEV_ORIGIN = sec.parseDevUrl(process.env.SCD_DEV_URL, app.isPackaged);
@@ -161,6 +163,10 @@ function createWindow() {
   win.webContents.on('render-process-gone', () => dropDb('renderer gone'));
   win.on('closed', () => dropDb('window closed'));
 
+  // 3.3: شارة الترخيص (الأيام المتبقية/تاريخ الانتهاء/التنبيهات) تُحقن بعد كل تحميل للواجهة وفقط عند سريان الترخيص.
+  win.webContents.on('did-finish-load', () => {
+    if (LICENSE_ENFORCED && licenseGate) injectLicenseBanner(win.webContents, licenseGate, { logger, isTrusted: (u) => sec.isTrustedUrl(u, DEV_ORIGIN) });
+  });
   win.once('ready-to-show', () => { if (st.maximized) win.maximize(); win.show(); });
 
   const pushState = () => { if (!win.isDestroyed()) win.webContents.send('scd:event:window-state', windowState(win)); };
@@ -285,7 +291,14 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       handlers: buildHandlers({
         app, getWindow: () => mainWindow, versions: process.versions, platform: process.platform, arch: process.arch,
         files, printer, dialog, shell, db: dbService, secure, auth,
-        license: licenseGate ? { gate: licenseGate, restore: licenseSvc ? licenseSvc.restore : null } : null,
+        license: licenseGate ? {
+          gate: licenseGate, restore: licenseSvc ? licenseSvc.restore : null,
+          exporter: createDataExporter({
+            documentsDir: files.documentRoot, userDataDir: app.getPath('userData'), appVersion: app.getVersion(), logger,
+            closeDb: () => { if (dbService) dbService.closeAll(); },
+            getState: () => { const c = licenseGate.current && licenseGate.current(); return c ? c.reason : null; },
+          }),
+        } : null,
       }),
     });
     const win = createWindow();

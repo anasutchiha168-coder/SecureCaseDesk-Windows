@@ -13,7 +13,7 @@
   };
   var clean = function (m) { return String(m || '').replace(/^\[[A-Z_]+\]\s*/, ''); };
   function showError(e) { var el = $('error'); el.textContent = e ? clean(e.message || e) : ''; el.hidden = !e; }
-  function busy(on) { ['btnActivate', 'btnRequest', 'btnApply', 'btnRetry'].forEach(function (id) { $(id).disabled = on; }); }
+  function busy(on) { ['btnActivate', 'btnRequest', 'btnApply', 'btnRetry', 'btnExport'].forEach(function (id) { $(id).disabled = on; }); }
 
   function render(s) {
     $('title').textContent = TITLES[s.reason] || TITLES.STORE_ERROR;
@@ -22,6 +22,10 @@
     $('ownerName').textContent = s.ownerName || '—';
     $('activatedAt').textContent = fmt(s.activatedAt);
     $('validUntil').textContent = fmt(s.validUntil);
+    var n = window.SCDNotice ? window.SCDNotice.compute(s) : null;
+    $('remaining').textContent = n && n.level !== 'none' ? n.remaining : '—';
+    $('renewal').hidden = s.reason !== 'EXPIRED';
+    $('export').hidden = !s.canExportData;
     $('info').hidden = false;
     $('activate').hidden = !s.canActivate;
     $('recovery').hidden = !s.canRequestRecovery;
@@ -54,6 +58,18 @@
     showError(null); busy(true);
     window.scd.invoke('scd:license:recovery-apply', {})
       .then(function (r) { render(r.status); })
+      .catch(showError)
+      .then(function () { busy(false); });
+  });
+  $('btnExport').addEventListener('click', function () {
+    showError(null); busy(true);
+    var res = $('exportResult'); res.hidden = true;
+    window.scd.invoke('scd:license:export-backup')
+      .then(function (r) {
+        if (!r || r.outcome !== 'EXPORTED') return;
+        res.textContent = 'تم حفظ النسخة بعد التحقق من سلامة كل ملف (' + r.fileCount + ' ملف، ' + (r.totalBytes / 1048576).toFixed(1) + ' ميغابايت) في: ' + r.folder;
+        res.hidden = false;
+      })
       .catch(showError)
       .then(function () { busy(false); });
   });
