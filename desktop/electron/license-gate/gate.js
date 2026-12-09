@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var TITLES = {
     NOT_ACTIVATED: 'التفعيل الأول', EXPIRED: 'انتهت صلاحية الترخيص', SUSPENDED: 'الترخيص موقوف', REVOKED: 'الترخيص ملغى',
-    PERIOD_INVALID: 'بيانات الترخيص غير متسقة', RECOVERY_REQUIRED: 'يلزم استرداد إداري', STORE_ERROR: 'تعذّر التحقق من الترخيص', OK: 'الترخيص صالح',
+    PERIOD_INVALID: 'بيانات الترخيص غير متسقة', RECOVERY_REQUIRED: 'يلزم استرداد إداري', STORE_ERROR: 'تعذّر التحقق من الترخيص', CLOCK_ROLLBACK: 'تاريخ الجهاز غير صحيح', OK: 'الترخيص صالح',
   };
   var fmt = function (iso) {
     if (!iso) return '—';

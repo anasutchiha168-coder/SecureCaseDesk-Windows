@@ -72,7 +72,9 @@ function createLicenseService(opts = {}) {
     buildRecord: P.createRecordBuilder({ appVersion }),
   });
   const restore = createRestoreManager({ store: vault, getInstallationId, dir: userDataDir, ownerKeys, getKeyMaterial, logger, now });
+  const clock = slots.clock ? require('./license-clock.cjs').createClockGuard({ slots: slots.clock, getKeyMaterial, now }) : null;
   const gate = createLicenseGate({
+    clock,
     restore, activation, logger, now, timers: opts.timers, onChange: opts.onChange,
     getDisplayCode: () => identity.resolve().displayCode,
   });

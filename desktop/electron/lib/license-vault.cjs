@@ -83,7 +83,9 @@ function createDefaultSlots({ userDataDir, programDataDir, installDir, secure, e
   const records = licDirs.map((d, i) => fileSlot(path.join(d, 'license.dat'), i === 0 && programDataDir ? 'programdata' : 'userdata', fsImpl));
   const markers = [fileSlot(path.join(programDataDir || userDataDir, 'license.mark'), 'markfile', fsImpl),
     secureSlot(secure), registrySlot(execFileSync, REG_MARK_VALUE, 'registry', platform)];
-  return { records, markers };
+  const clock = [fileSlot(path.join(programDataDir || userDataDir, 'clock.mark'), 'clockfile', fsImpl),
+    secureSlot(secure, 'scd_license_clock', 'clocksecure'), registrySlot(execFileSync, 'ClockMark', 'clockreg', platform)];
+  return { records, markers, clock };
 }
 
 function createVaultStore(opts = {}) {

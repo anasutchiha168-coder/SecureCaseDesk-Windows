@@ -16,8 +16,10 @@ const { STATE: RS } = require('./license-restore.cjs');
 const REASON = Object.freeze({
   OK: 'OK', NOT_ACTIVATED: 'NOT_ACTIVATED', EXPIRED: 'EXPIRED', SUSPENDED: 'SUSPENDED', REVOKED: 'REVOKED',
   PERIOD_INVALID: 'PERIOD_INVALID', RECOVERY_REQUIRED: 'RECOVERY_REQUIRED', STORE_ERROR: 'STORE_ERROR',
+  CLOCK_ROLLBACK: 'CLOCK_ROLLBACK',
 });
 const MESSAGES = Object.freeze({
+  CLOCK_ROLLBACK: 'تاريخ الجهاز أقدم من آخر استخدام للبرنامج. اضبط التاريخ والوقت ثم اضغط إعادة المحاولة. بياناتك محفوظة.',
   OK: 'الترخيص صالح.',
   NOT_ACTIVATED: 'البرنامج غير مُفعَّل بعد. أكمل التفعيل الأول للدخول.',
   EXPIRED: 'انتهت صلاحية الترخيص. بياناتك محفوظة ولم تُحذف؛ تواصل مع مالك البرنامج للتجديد.',
@@ -43,7 +45,7 @@ const MAX_TIMER = 2147483647; // حد setTimeout (~24.8 يوماً)؛ يُعاد
 const deny = (reason, extra = {}) => Object.freeze({ allowed: false, reason, until: null, record: null, period: null, canActivate: false, canRequestRecovery: false, code: null, ...extra });
 
 function createLicenseGate(opts = {}) {
-  const { restore, activation, logger } = opts;
+  const { restore, activation, logger, clock } = opts;
   const now = typeof opts.now === 'function' ? opts.now : Date.now;
   const getDisplayCode = typeof opts.getDisplayCode === 'function' ? opts.getDisplayCode : () => null;
   const timers = opts.timers || { set: setTimeout, clear: clearTimeout };
@@ -63,8 +65,14 @@ function createLicenseGate(opts = {}) {
     if (r.state === RS.RECOVERY_REQUIRED) return deny(REASON.RECOVERY_REQUIRED, { code: r.code, canRequestRecovery: true });
     if (r.state !== RS.RESTORED && r.state !== RS.RESTORED_REPAIRED) return deny(REASON.STORE_ERROR, { code: r.code || 'STORE_UNREADABLE' });
     const record = r.record;
+    let time = Number(now());
+    if (clock) {
+      const c = clock.check(Date.parse(record.activatedAt));
+      if (!c.ok) return deny(REASON.CLOCK_ROLLBACK, { code: c.code, record });
+      time = c.time;
+    }
     let p;
-    try { p = periodApi.evaluatePeriod(record, Number(now())); } catch (e) {
+    try { p = periodApi.evaluatePeriod(record, time); } catch (e) {
       return deny(REASON.PERIOD_INVALID, { code: e && e.code ? e.code : 'PERIOD_TAMPERED', record, canRequestRecovery: true });
     }
     if (record.status === 'REVOKED') return deny(REASON.REVOKED, { record, period: p });
@@ -93,13 +101,14 @@ function createLicenseGate(opts = {}) {
   function isAllowed() {
     if (!decision) refresh();
     if (decision.allowed && !(Number(now()) < decision.until)) refresh(); // انتهت الفترة أثناء الجلسة
+    if (decision.allowed && clock && !clock.tick()) refresh();
     return decision.allowed === true;
   }
 
   function arm() {
     if (timer) { timers.clear(timer); timer = null; }
     if (!decision || !decision.allowed) return;
-    const ms = Math.max(1000, Math.min(MAX_TIMER, decision.until - Number(now()) + 500));
+    const ms = Math.max(1000, Math.min(clock ? 300000 : MAX_TIMER, decision.until - Number(now()) + 500));
     timer = timers.set(() => { timer = null; refresh(); }, ms);
     if (timer && typeof timer.unref === 'function') timer.unref();
   }
@@ -121,7 +130,7 @@ function createLicenseGate(opts = {}) {
 
   // ما تراه الواجهة: لا مفاتيح ولا مسارات ولا معرّف تثبيت خام.
   function status() {
-    if (!decision) refresh();
+    if (!decision || decision.reason === REASON.CLOCK_ROLLBACK) refresh();
     isAllowed();
     const d = decision;
     let displayCode = null; try { displayCode = getDisplayCode(); } catch { displayCode = null; }
