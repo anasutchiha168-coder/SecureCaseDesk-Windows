@@ -22,6 +22,8 @@ const CHANNELS = Object.freeze({
   // الجزء 3.2.7: الترخيص (متاحة دائماً؛ بقية القنوات يحرسها license-gate)
   'scd:license:status': 3, 'scd:license:activate': 3, 'scd:license:recovery-request': 3, 'scd:license:recovery-apply': 3,
   'scd:license:export-backup': 3, // 3.3
+  'scd:license:renewal-select': 3, // 3.6.1: اختيار ملف ترخيص جديد (قراءة وفحص بنية فقط)
+  'scd:license:renewal-verify': 3, // 3.6.2: التحقق من الملف المختار (توقيع/تثبيت/تواريخ/إصدار) دون تطبيق
 });
 
 // أحداث main → renderer المسموحة (للاشتراك عبر scd.on).

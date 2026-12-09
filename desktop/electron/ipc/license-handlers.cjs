@@ -28,6 +28,41 @@ function registerLicense(add, ctx) {
     return { outcome: 'EXPORTED', folder: out.folder, fileCount: out.fileCount, totalBytes: out.totalBytes };
   });
 
+  // 3.6.1: اختيار ملف ترخيص جديد. قراءة وفحص بنية فقط؛ لا تحقق من التوقيع (3.6.2) ولا تطبيق ولا كتابة.
+  // القناة مفتوحة (بادئة scd:license:) فتعمل أثناء سريان الترخيص (تجديد مبكر) وبعد انتهائه.
+  add('scd:license:renewal-select', none, async () => {
+    if (!L.importer || !ctx.dialog) throw new ScdError('RENEWAL_UNAVAILABLE', 'خدمة استيراد الترخيص غير متاحة على هذا الجهاز.');
+    const res = await ctx.dialog.showOpenDialog(win(), {
+      title: 'اختر ملف الترخيص الجديد', properties: ['openFile'],
+      filters: [{ name: 'ملف ترخيص SecureCaseDesk (*.scdlic.json)', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) return { outcome: 'CANCELED', applied: false, status: L.gate.status() };
+    const file = L.importer.select(res.filePaths[0]);
+    return { outcome: 'SELECTED', applied: false, file, status: L.gate.status() };
+  });
+
+  // 3.6.2: التحقق من الملف المختار بالمفاتيح العامة المدمجة (توقيع، معرّف الترخيص، التثبيت، التواريخ، الإصدار).
+  // لا يكتب ولا يطبّق ولا يغيّر الترخيص الحالي. الرفض يُرجَع نتيجةً (REJECTED) مع السبب، ويُمسح الملف المعلّق.
+  add('scd:license:renewal-verify', none, () => {
+    if (!L.importer || typeof L.verify !== 'function') throw new ScdError('RENEWAL_UNAVAILABLE', 'خدمة التحقق من الترخيص غير متاحة على هذا الجهاز.');
+    const pend = L.importer.getPending();
+    if (!pend) throw new ScdError('RENEWAL_NO_FILE', 'اختر ملف الترخيص الجديد أولاً.');
+    try {
+      const v = L.verify(pend.text);
+      const r = v.record;
+      L.importer.markVerified({ licenseId: r.licenseId, validUntil: r.validUntil });
+      return {
+        outcome: 'VERIFIED', applied: false,
+        license: { licenseId: r.licenseId, ownerName: r.ownerName, validFrom: r.validFrom, validUntil: r.validUntil, durationDays: r.durationDays, allowedVersion: r.allowedVersion, remainingDays: v.remainingDays, kid: v.kid },
+        status: L.gate.status(),
+      };
+    } catch (e) {
+      if (!(e instanceof ScdError)) throw e;
+      L.importer.clear();
+      return { outcome: 'REJECTED', applied: false, code: e.code, message: e.message, status: L.gate.status() };
+    }
+  });
+
   add('scd:license:activate', (p) => {
     const o = object(p); exact(o, ['ownerName', 'confirmed']);
     if (o.confirmed !== true) throw bad('يجب تأكيد التفعيل صراحةً');

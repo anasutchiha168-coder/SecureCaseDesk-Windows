@@ -19,6 +19,7 @@ const { execFileSync } = require('node:child_process');
 const { createLicenseService } = require('./lib/license-service.cjs'); // الجزء 3.2.7
 const { createLockedGate } = require('./lib/license-gate.cjs');
 const { createDataExporter } = require('./lib/license-export.cjs'); // الجزء 3.3
+const { createLicenseImporter } = require('./lib/license-import.cjs'); // الجزء 3.6.1
 const { injectLicenseBanner } = require('./lib/license-banner.cjs');
 
 const SMOKE = process.env.SCD_SMOKE === '1';
@@ -293,6 +294,8 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         files, printer, dialog, shell, db: dbService, secure, auth,
         license: licenseGate ? {
           gate: licenseGate, restore: licenseSvc ? licenseSvc.restore : null,
+          importer: createLicenseImporter({ logger }),
+          verify: licenseSvc ? licenseSvc.verifyLicense : null,
           exporter: createDataExporter({
             documentsDir: files.documentRoot, userDataDir: app.getPath('userData'), appVersion: app.getVersion(), logger,
             closeDb: () => { if (dbService) dbService.closeAll(); },

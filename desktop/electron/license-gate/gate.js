@@ -13,7 +13,7 @@
   };
   var clean = function (m) { return String(m || '').replace(/^\[[A-Z_]+\]\s*/, ''); };
   function showError(e) { var el = $('error'); el.textContent = e ? clean(e.message || e) : ''; el.hidden = !e; }
-  function busy(on) { ['btnActivate', 'btnRequest', 'btnApply', 'btnRetry', 'btnExport'].forEach(function (id) { $(id).disabled = on; }); }
+  function busy(on) { ['btnActivate', 'btnRequest', 'btnApply', 'btnRetry', 'btnExport', 'btnRenewal'].forEach(function (id) { $(id).disabled = on; }); }
 
   function render(s) {
     $('title').textContent = TITLES[s.reason] || TITLES.STORE_ERROR;
@@ -69,6 +69,27 @@
         if (!r || r.outcome !== 'EXPORTED') return;
         res.textContent = 'تم حفظ النسخة بعد التحقق من سلامة كل ملف (' + r.fileCount + ' ملف، ' + (r.totalBytes / 1048576).toFixed(1) + ' ميغابايت) في: ' + r.folder;
         res.hidden = false;
+      })
+      .catch(showError)
+      .then(function () { busy(false); });
+  });
+  // 3.6.1: اختيار ملف الترخيص الجديد وفحص بنيته فقط؛ لا يتغيّر الترخيص الحالي.
+  $('btnRenewal').addEventListener('click', function () {
+    showError(null); busy(true);
+    var res = $('renewalResult'); res.hidden = true;
+    window.scd.invoke('scd:license:renewal-select')
+      .then(function (r) {
+        if (!r || r.outcome !== 'SELECTED') return;
+        return window.scd.invoke('scd:license:renewal-verify').then(function (v) {
+          if (v && v.outcome === 'VERIFIED') {
+            res.className = 'ok';
+            res.textContent = 'الترخيص صحيح ومطابق لهذا الجهاز (' + r.file.fileName + ') وينتهي في ' + fmt(v.license.validUntil) + '. لم يُطبَّق بعد ولم يتغيّر الترخيص الحالي.';
+          } else {
+            res.className = 'error';
+            res.textContent = 'رُفض ملف الترخيص: ' + (v && v.message ? v.message : 'سبب غير معروف');
+          }
+          res.hidden = false;
+        });
       })
       .catch(showError)
       .then(function () { busy(false); });

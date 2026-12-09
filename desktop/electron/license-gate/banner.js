@@ -8,6 +8,7 @@
   var POLL_MS = 60000, STORE = 'scd_license_notice_v1', Z = 2147483000;
   var COLORS = { ok: ['#0d0d0f', '#c9a24a'], info: ['#3a2f0b', '#e0b84c'], warn: ['#55280a', '#ff9f43'], urgent: ['#5c1111', '#ff6b6b'], expired: ['#5c1111', '#ff6b6b'] };
   var FONT = 'Cairo, "Segoe UI", Tahoma, Arial, sans-serif';
+  var renewMsg = '';
   var st = null, note = null, open = false, hiddenLevel = null, root = null, modal = null;
 
   function mk(tag, css, text) {
@@ -52,6 +53,25 @@
       p.appendChild(row('تاريخ التفعيل', N.formatDate(st.activatedAt)));
       p.appendChild(row('ينتهي في', note.expiry));
       p.appendChild(row('المتبقي', note.remaining));
+      // 3.6.1: خيار «تجديد الترخيص» (اختيار ملف + فحص بنية فقط؛ لا يغيّر الترخيص الحالي).
+      var rn = mk('button', { marginTop: '10px', marginLeft: '8px', background: c[1], color: '#111', border: '0', borderRadius: '8px', padding: '5px 14px', cursor: 'pointer', fontFamily: FONT, fontWeight: '700' }, 'تجديد الترخيص');
+      var rr = mk('div', { color: '#9a9aa3', fontSize: '12px', marginTop: '6px', lineHeight: '1.7' }, renewMsg);
+      rn.addEventListener('click', function () {
+        rn.disabled = true;
+        Promise.resolve(bridge.invoke('scd:license:renewal-select'))
+          .then(function (r) {
+            if (!r || r.outcome !== 'SELECTED') { renewMsg = 'أُلغي الاختيار.'; return; }
+            return Promise.resolve(bridge.invoke('scd:license:renewal-verify')).then(function (v) {
+              renewMsg = v && v.outcome === 'VERIFIED'
+                ? 'الترخيص الجديد صحيح ومطابق لهذا الجهاز وينتهي في ' + N.formatDate(v.license.validUntil) + '. لم يُطبَّق بعد ولم يتغيّر ترخيصك الحالي.'
+                : 'رُفض ملف الترخيص: ' + String((v && v.message) || 'سبب غير معروف');
+            });
+          })
+          .catch(function (e) { renewMsg = String((e && e.message) || 'فشل').replace(/^\[[A-Z_]+\]\s*/, ''); })
+          .then(function () { rn.disabled = false; rr.textContent = renewMsg; });
+      });
+      p.appendChild(rn);
+      p.appendChild(rr);
       var hide = mk('button', { marginTop: '10px', background: 'transparent', color: '#f2f2f2', border: '1px solid #26262b', borderRadius: '8px', padding: '5px 14px', cursor: 'pointer', fontFamily: FONT }, 'إخفاء');
       hide.addEventListener('click', function () { open = false; hiddenLevel = note.level; render(); });
       p.appendChild(hide);

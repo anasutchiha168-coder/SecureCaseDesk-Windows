@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecureCaseDesk — التفعيل</title>
+<link rel="stylesheet" href="/gate.css">
+</head>
+<body>
+<main class="card" aria-live="polite">
+  <header>
+    <div class="brand">SecureCaseDesk</div>
+    <h1 id="title">التحقق من الترخيص</h1>
+  </header>
+  <p id="message" class="message">جارٍ التحقق…</p>
+  <dl id="info" class="info" hidden>
+    <dt>رمز التثبيت</dt><dd id="displayCode">—</dd>
+    <dt>المالك</dt><dd id="ownerName">—</dd>
+    <dt>تاريخ التفعيل</dt><dd id="activatedAt">—</dd>
+    <dt>تاريخ الانتهاء</dt><dd id="validUntil">—</dd>
+    <dt>المتبقي</dt><dd id="remaining">—</dd>
+  </dl>
+
+  <section id="activate" hidden>
+    <h2>التفعيل الأول</h2>
+    <p class="hint">تبدأ مدة الصلاحية (30 يوماً) لحظة نجاح التفعيل فقط، ولا يمكن تكرار التفعيل لهذا التثبيت.</p>
+    <label for="owner">اسم مالك الترخيص</label>
+    <input id="owner" type="text" maxlength="120" autocomplete="off">
+    <label class="check"><input id="confirm" type="checkbox"> أؤكد بدء مدة الصلاحية الآن</label>
+    <button id="btnActivate" type="button">تفعيل</button>
+  </section>
+
+  <section id="recovery" hidden>
+    <h2>الاسترداد الإداري</h2>
+    <p class="hint">لا تُمنح فترة جديدة. احفظ طلب الاسترداد وأرسله لمالك البرنامج، ثم استورد الحزمة الموقَّعة التي يرسلها لك.</p>
+    <div class="row">
+      <button id="btnRequest" type="button">حفظ طلب الاسترداد</button>
+      <button id="btnApply" type="button" class="ghost">استيراد حزمة الاسترداد</button>
+    </div>
+    <textarea id="requestText" readonly hidden rows="6"></textarea>
+  </section>
+
+  <section id="renewal" hidden>
+    <h2>التجديد</h2>
+    <p class="hint">لا يعمل البرنامج بعد انتهاء الترخيص حتى يُجدَّد. أرسل رمز التثبيت الظاهر أعلاه إلى مالك البرنامج ليصدر لك ترخيصاً جديداً. بياناتك محفوظة ولم تُحذف.</p>
+  </section>
+
+  <section id="export" hidden>
+    <h2>نسخة احتياطية من بياناتك</h2>
+    <p class="hint">يمكنك حفظ نسخة كاملة من بياناتك (القضايا والمحتجزين والمذكرات والمرفقات) في مجلد تختاره حتى مع انتهاء الترخيص. تُنسخ البيانات كما هي مشفّرة، ولا تُفتح إلا على هذا الجهاز وبحساب Windows نفسه.</p>
+    <button id="btnExport" type="button">تصدير نسخة احتياطية</button>
+    <p id="exportResult" class="ok" role="status" hidden></p>
+  </section>
+
+  <p id="error" class="error" role="alert" hidden></p>
+  <footer>
+    <button id="btnRetry" type="button" class="ghost">إعادة التحقق</button>
+    <button id="btnClose" type="button" class="ghost">إغلاق البرنامج</button>
+  </footer>
+  <p class="safe">بيانات القضايا والمحتجزين والمذكرات محفوظة على هذا الجهاز ولا تُحذف بسبب حالة الترخيص.</p>
+</main>
+<script src="/notice-core.js"></script>
+<script src="/gate.js"></script>
+</body>
+</html>

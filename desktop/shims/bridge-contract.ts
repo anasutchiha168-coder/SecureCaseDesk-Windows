@@ -12,7 +12,7 @@ export const SCD_CHANNELS = {
   auth:   { available: 'scd:auth:available', prompt: 'scd:auth:prompt' },
   print:  { toPdf: 'scd:print:to-pdf', print: 'scd:print:print' },
   share:  { reveal: 'scd:share:reveal', available: 'scd:share:available' },
-  license: { status: 'scd:license:status', activate: 'scd:license:activate', recoveryRequest: 'scd:license:recovery-request', recoveryApply: 'scd:license:recovery-apply', exportBackup: 'scd:license:export-backup' },
+  license: { status: 'scd:license:status', activate: 'scd:license:activate', recoveryRequest: 'scd:license:recovery-request', recoveryApply: 'scd:license:recovery-apply', exportBackup: 'scd:license:export-backup', renewalSelect: 'scd:license:renewal-select', renewalVerify: 'scd:license:renewal-verify' },
 } as const;
 
 export const SCD_EVENTS = { windowState: 'scd:event:window-state' } as const;
@@ -23,7 +23,8 @@ export type ScdErrorCode =
   | 'FS_FORBIDDEN' | 'NOT_FOUND' | 'ALREADY_EXISTS' | 'ACCESS_DENIED' | 'BUSY' | 'DISK_FULL' | 'IO_ERROR' | 'FILE_TOO_LARGE' | 'PRINT_FAILED'
   | 'SECURE_UNAVAILABLE' | 'SECURE_BACKEND_MISMATCH' | 'SECURE_DECRYPT_FAILED' | 'SECURE_ENCRYPT_FAILED' | 'SECURE_STORE_CORRUPT' | 'SECURE_FULL'
   | 'LICENSE_REQUIRED' | 'LICENSE_RESERVED' | 'ACTIVATION_NOT_ALLOWED'
-  | 'EXPORT_NOT_NEEDED' | 'EXPORT_NOT_ALLOWED' | 'EXPORT_DEST_INVALID' | 'EXPORT_NO_DATA' | 'EXPORT_BUSY' | 'EXPORT_FAILED';
+  | 'EXPORT_NOT_NEEDED' | 'EXPORT_NOT_ALLOWED' | 'EXPORT_DEST_INVALID' | 'EXPORT_NO_DATA' | 'EXPORT_BUSY' | 'EXPORT_FAILED'
+  | 'RENEWAL_NO_FILE' | 'RENEWAL_UNAVAILABLE' | 'RENEWAL_FILE_INVALID' | 'RENEWAL_FILE_EXTENSION' | 'RENEWAL_FILE_SIZE' | 'RENEWAL_FILE_UNREADABLE' | 'LICENSE_FILE_INVALID';
 
 export interface ScdBridge {
   readonly isDesktop: true;
