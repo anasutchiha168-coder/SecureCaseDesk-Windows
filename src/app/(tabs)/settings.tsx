@@ -261,6 +261,7 @@ export default function SettingsScreen() {
         {/* حول التطبيق */}
         <Group title="حول التطبيق" delay={240}>
 <SettingRow icon={Info} title="الإصدار" subtitle={DEV.version} color={Pal.blue} />
+<SettingRow icon={Info} title="الناشر" subtitle="Anas oblai" color={Pal.blue} />
 <SettingRow icon={UserRound} title="المطوّر" subtitle={DEV.developer} color={Pal.cyan} />
 <SettingRow icon={Copyright} title="الحقوق" subtitle={DEV.rights} color={Pal.gold} />
 <SettingRow icon={Mail} title="البريد الإلكتروني" subtitle={DEV.email} color={Pal.green}

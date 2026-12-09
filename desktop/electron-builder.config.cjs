@@ -8,7 +8,8 @@ const identity = require('./identity.json'); // بصمة التطبيق الثا
 module.exports = {
   appId: identity.appId, // نفس معرّف Android/app.json — ثابت دائماً
   productName: identity.productName,
-  copyright: 'Copyright © 2026 SecureCaseDesk',
+  copyright: 'Copyright © 2026 Anas oblai',
+  extraMetadata: { author: 'Anas oblai' },
   buildVersion: pkg.version,
   directories: { output: 'release', buildResources: 'build' },
   forceCodeSigning: false,
@@ -31,6 +32,7 @@ module.exports = {
     icon: 'build/icon.png',
     requestedExecutionLevel: 'asInvoker',
     signAndEditExecutable: true,
+    legalTrademarks: 'Anas oblai',
   },
 
   nsis: {
