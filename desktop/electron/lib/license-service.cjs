@@ -16,6 +16,7 @@ const { createActivationManager } = require('./license-activation.cjs');
 const { createRestoreManager } = require('./license-restore.cjs');
 const { loadPublicKeys } = require('./license-owner-signature.cjs');
 const { createLicenseGate } = require('./license-gate.cjs');
+const { verifyLicenseFile } = require('./license-verifier.cjs'); // الجزء 3.5
 
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const OWNER_MIN = 2;
@@ -63,7 +64,7 @@ function createLicenseService(opts = {}) {
   const identity = ID.createInstallationIdentity({ anchors, getMachineGuid, logger, now });
   const getInstallationId = () => identity.getInstallationId();
   const getKeyMaterial = () => `${getMachineGuid()}|${getInstallationId()}`;
-  const ownerKeys = () => { try { return loadPublicKeys(); } catch { return []; } }; // ملف مفاتيح تالف = لا توقيع صالح (فشل مغلق)
+  const ownerKeys = typeof opts.ownerKeys === 'function' ? opts.ownerKeys : () => { try { return loadPublicKeys(); } catch { return []; } }; // ملف مفاتيح تالف = لا توقيع صالح (فشل مغلق)؛ opts.ownerKeys للاختبارات فقط (main لا يمرّره)
 
   const slots = opts.slots || V.createDefaultSlots({ userDataDir, programDataDir, installDir: opts.installDir, secure, execFileSync, platform });
   const vault = V.createVaultStore({ records: slots.records, markers: slots.markers, getKeyMaterial, getExpectedInstallationId: getInstallationId, ownerKeys, logger });
@@ -78,7 +79,11 @@ function createLicenseService(opts = {}) {
     restore, activation, logger, now, timers: opts.timers, onChange: opts.onChange,
     getDisplayCode: () => identity.resolve().displayCode,
   });
-  return { identity, vault, activation, restore, gate, programDataDir };
+  // 3.5: تحقق فقط (لا يكتب ولا يطبّق). الاستيراد والتجديد = 3.6.
+  const verifyLicense = (text, extra = {}) => verifyLicenseFile(text, {
+    keys: ownerKeys(), installationId: getInstallationId(), appVersion, nowMs: Number(now()), lastTrustedMs: extra.lastTrustedMs,
+  });
+  return { identity, vault, activation, restore, gate, programDataDir, verifyLicense };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };
