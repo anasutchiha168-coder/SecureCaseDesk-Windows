@@ -12,6 +12,7 @@ export const SCD_CHANNELS = {
   auth:   { available: 'scd:auth:available', prompt: 'scd:auth:prompt' },
   print:  { toPdf: 'scd:print:to-pdf', print: 'scd:print:print' },
   share:  { reveal: 'scd:share:reveal', available: 'scd:share:available' },
+  license: { status: 'scd:license:status', activate: 'scd:license:activate', recoveryRequest: 'scd:license:recovery-request', recoveryApply: 'scd:license:recovery-apply' },
 } as const;
 
 export const SCD_EVENTS = { windowState: 'scd:event:window-state' } as const;
@@ -20,7 +21,8 @@ export type ScdErrorCode =
   | 'CHANNEL_NOT_ALLOWED' | 'EVENT_NOT_ALLOWED' | 'UNTRUSTED_SENDER' | 'INVALID_PAYLOAD'
   | 'NOT_IMPLEMENTED' | 'NO_WINDOW' | 'INTERNAL'
   | 'FS_FORBIDDEN' | 'NOT_FOUND' | 'ALREADY_EXISTS' | 'ACCESS_DENIED' | 'BUSY' | 'DISK_FULL' | 'IO_ERROR' | 'FILE_TOO_LARGE' | 'PRINT_FAILED'
-  | 'SECURE_UNAVAILABLE' | 'SECURE_BACKEND_MISMATCH' | 'SECURE_DECRYPT_FAILED' | 'SECURE_ENCRYPT_FAILED' | 'SECURE_STORE_CORRUPT' | 'SECURE_FULL';
+  | 'SECURE_UNAVAILABLE' | 'SECURE_BACKEND_MISMATCH' | 'SECURE_DECRYPT_FAILED' | 'SECURE_ENCRYPT_FAILED' | 'SECURE_STORE_CORRUPT' | 'SECURE_FULL'
+  | 'LICENSE_REQUIRED' | 'LICENSE_RESERVED' | 'ACTIVATION_NOT_ALLOWED';
 
 export interface ScdBridge {
   readonly isDesktop: true;

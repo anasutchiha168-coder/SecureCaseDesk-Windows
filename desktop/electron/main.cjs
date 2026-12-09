@@ -15,6 +15,9 @@ const { createFsService } = require('./lib/fs-service.cjs');
 const { createPrintService } = require('./lib/print-service.cjs');
 const { createDbService, loadSqlcipherDriver } = require('./lib/db-service.cjs');
 const { createSecureService, createAuthService, sessionTtlMs } = require('./lib/secure-service.cjs');
+const { execFileSync } = require('node:child_process');
+const { createLicenseService } = require('./lib/license-service.cjs'); // الجزء 3.2.7
+const { createLockedGate } = require('./lib/license-gate.cjs');
 
 const SMOKE = process.env.SCD_SMOKE === '1';
 const DEV_ORIGIN = sec.parseDevUrl(process.env.SCD_DEV_URL, app.isPackaged);
@@ -36,21 +39,28 @@ let mainWindow = null;
 let dbService = null; // القسم 6
 let logger = null;
 let crashTimes = [];
+// الجزء 3.2.7: بوابة الترخيص. وضع الفحص (smoke) لا يخدم إلا صفحة الفحص ومجلد بيانات مؤقت، فلا يُطبَّق فيه.
+const LICENSE_ENFORCED = !SMOKE;
+const GATE_ROOT = path.join(__dirname, 'license-gate');
+let licenseGate = null;
+const licenseLocked = () => LICENSE_ENFORCED && (!licenseGate || !licenseGate.isAllowed()); // قبل التهيئة = مقفل
+const entryUrl = () => (licenseLocked() ? sec.APP_ENTRY : (DEV_ORIGIN || sec.APP_ENTRY));
 
 const webRoot = () => {
   // جذر مخصص مسموح فقط في وضع الفحص أو غير المُحزَّم.
-  if ((SMOKE || DEV) && process.env.SCD_WEB_ROOT) return path.resolve(process.env.SCD_WEB_ROOT);
+  if (!app.isPackaged && (SMOKE || DEV) && process.env.SCD_WEB_ROOT) return path.resolve(process.env.SCD_WEB_ROOT); // 3.2.7: لا جذر مخصص في EXE
   if (SMOKE) return path.join(__dirname, 'smoke');
   return path.join(app.getAppPath(), 'web-dist');
 };
 
 function installProtocol() {
-  const root = webRoot();
+  const appRoot = webRoot();
   protocol.handle(sec.APP_SCHEME, async (request) => {
     const url = new URL(request.url);
     if (url.host !== sec.APP_HOST) return new Response('Forbidden', { status: 403 });
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405 });
-    const r = sec.resolveRequest(root, url.pathname);
+    // 3.2.7: ما دام الترخيص غير صالح تُخدم شاشة التفعيل لكل مسار؛ ملفات الواجهة لا تُقدَّم إطلاقاً.
+    const r = sec.resolveRequest(licenseLocked() ? GATE_ROOT : appRoot, url.pathname);
     if (r.status !== 200) return new Response(r.status === 400 ? 'Bad Request' : 'Not Found', { status: r.status });
     try {
       const res = await net.fetch(pathToFileURL(r.file).toString());
@@ -76,7 +86,7 @@ function guardWebContents() {
   app.on('web-contents-created', (_e, contents) => {
     contents.on('will-attach-webview', (e) => e.preventDefault());
     contents.on('will-navigate', (e, url) => {
-      if (sec.isTrustedUrl(url, DEV_ORIGIN)) return;
+      if (sec.isTrustedUrl(url, licenseLocked() ? null : DEV_ORIGIN)) return; // 3.2.7: لا تنقّل لمصدر التطوير قبل التفعيل
       e.preventDefault();
       if (sec.isSafeExternalUrl(url)) shell.openExternal(url);
     });
@@ -183,7 +193,7 @@ function createWindow() {
     } else if (!win.isDestroyed()) win.webContents.reload();
   });
 
-  win.loadURL(DEV_ORIGIN || sec.APP_ENTRY);
+  win.loadURL(entryUrl());
   return win;
 }
 
@@ -238,6 +248,29 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     const secInfo = secure.info();
     logger.info(`التخزين الآمن: ${secInfo.backend}${secInfo.available ? '' : ' (غير متاح — سيفشل مغلقاً)'}`);
     const auth = createAuthService();
+    // الجزء 3.2.7: التحقق من التفعيل عند الإقلاع، قبل تسجيل القنوات وفتح النافذة. أي فشل = مقفل (فشل مغلق).
+    let licenseSvc = null;
+    if (LICENSE_ENFORCED) {
+      try {
+        licenseSvc = createLicenseService({
+          userDataDir: app.getPath('userData'), secure, execFileSync, appVersion: app.getVersion(), logger,
+          installDir: app.isPackaged ? path.dirname(app.getPath('exe')) : undefined,
+        });
+        licenseGate = licenseSvc.gate;
+      } catch (e) {
+        logger.error('license: تعذّرت تهيئة خدمة الترخيص (' + (e && e.code ? e.code : 'INIT') + ')');
+        licenseGate = createLockedGate(e && e.code ? e.code : 'LICENSE_INIT_FAILED');
+      }
+      licenseGate.observe('launch'); // قراءة فقط: الإقلاع لا يبدأ العدّاد
+      const ld = licenseGate.refresh();
+      logger.info('license: ' + (ld.allowed ? 'مسموح' : 'مرفوض') + ' (' + ld.reason + ')');
+      licenseGate.onChange((next) => {
+        if (!next.allowed && dbService) dbService.closeAll(); // إغلاق نظيف للقاعدة قبل عرض شاشة الترخيص
+        setTimeout(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(entryUrl()); }, 400);
+      });
+      licenseGate.watch(); // انتهاء الفترة أثناء الجلسة ← شاشة الترخيص
+      app.on('will-quit', () => licenseGate.stop());
+    } else logger.warn('license: وضع الفحص — لا تُخدم الواجهة الحقيقية ولا يُطبَّق الترخيص');
     const printer = createPrintService({ BrowserWindow, files, platform: process.platform });
     app.on('will-quit', () => { files.purgeCache(); });
     installProtocol();
@@ -248,9 +281,11 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       logger,
       devOrigin: DEV_ORIGIN,
       getWindow: () => mainWindow,
+      gate: LICENSE_ENFORCED ? licenseGate : null,
       handlers: buildHandlers({
         app, getWindow: () => mainWindow, versions: process.versions, platform: process.platform, arch: process.arch,
         files, printer, dialog, shell, db: dbService, secure, auth,
+        license: licenseGate ? { gate: licenseGate, restore: licenseSvc ? licenseSvc.restore : null } : null,
       }),
     });
     const win = createWindow();

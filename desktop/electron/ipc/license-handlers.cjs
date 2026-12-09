@@ -1,0 +1,68 @@
+'use strict';
+// الجزء 3.2.7 — قنوات الترخيص (متاحة دائماً، حتى قبل التفعيل، لأن شاشة التفعيل تحتاجها).
+// لا تكشف مفاتيح ولا مسارات ولا معرّف التثبيت الخام؛ فقط الحالة العامة ورمز العرض SCD-XXXX-….
+const fs = require('node:fs');
+const { ScdError } = require('../lib/errors.cjs');
+const { object, none } = require('../lib/validate.cjs');
+const { cleanOwnerName } = require('../lib/license-service.cjs');
+
+const MAX_PKG = 16 * 1024;
+const bad = (m) => new ScdError('INVALID_PAYLOAD', m);
+const exact = (o, keys) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw bad('حقل غير متوقع: ' + k); };
+
+function registerLicense(add, ctx) {
+  const L = ctx.license;
+  const rst = () => { if (!L.restore) throw new ScdError('RECOVERY_UNAVAILABLE', 'خدمة الاسترداد غير متاحة على هذا الجهاز'); return L.restore; };
+  const win = () => { const w = ctx.getWindow && ctx.getWindow(); return w && !w.isDestroyed() ? w : undefined; };
+
+  add('scd:license:status', none, () => L.gate.status());
+
+  add('scd:license:activate', (p) => {
+    const o = object(p); exact(o, ['ownerName', 'confirmed']);
+    if (o.confirmed !== true) throw bad('يجب تأكيد التفعيل صراحةً');
+    const ownerName = cleanOwnerName(o.ownerName);
+    if (!ownerName) throw bad('اسم المالك مطلوب (2 إلى 120 حرفاً)');
+    return { ownerName, confirmed: true };
+  }, (p) => L.gate.activate(p));
+
+  add('scd:license:recovery-request', (p) => {
+    if (p === undefined || p === null) return { save: false };
+    const o = object(p); exact(o, ['save']);
+    if (o.save !== undefined && typeof o.save !== 'boolean') throw bad('save يجب أن يكون منطقياً');
+    return { save: o.save === true };
+  }, async (p) => {
+    const r = rst().createRecoveryRequest(); // RECOVERY_NOT_NEEDED لترخيص سليم أو غير مُفعَّل
+    let saved = false;
+    if (p.save && ctx.dialog) {
+      const res = await ctx.dialog.showSaveDialog(win(), {
+        title: 'حفظ طلب الاسترداد', defaultPath: 'scd-recovery-request.json',
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      });
+      if (!res.canceled && res.filePath) { fs.writeFileSync(res.filePath, r.text, 'utf8'); saved = true; }
+    }
+    return { text: r.text, saved };
+  });
+
+  add('scd:license:recovery-apply', (p) => {
+    const o = p === undefined || p === null ? {} : object(p); exact(o, ['text']);
+    if (o.text !== undefined && (typeof o.text !== 'string' || Buffer.byteLength(o.text, 'utf8') > MAX_PKG)) throw bad('نص الحزمة غير صالح أو كبير');
+    return { text: o.text };
+  }, async (p) => {
+    let text = p.text;
+    if (!text) {
+      if (!ctx.dialog) throw bad('نص الحزمة مطلوب');
+      const res = await ctx.dialog.showOpenDialog(win(), {
+        title: 'اختر حزمة الاسترداد', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }],
+      });
+      if (res.canceled || !res.filePaths || !res.filePaths[0]) return { outcome: 'CANCELED', status: L.gate.status() };
+      const st = fs.statSync(res.filePaths[0]);
+      if (!st.isFile() || st.size > MAX_PKG) throw new ScdError('RECOVERY_PACKAGE_INVALID', 'ملف الحزمة غير صالح أو كبير');
+      text = fs.readFileSync(res.filePaths[0], 'utf8');
+    }
+    const out = rst().applyRecoveryPackage(text);
+    L.gate.refresh(); // إن صار الترخيص صالحاً تنتقل النافذة للواجهة (onChange في main)
+    return { outcome: out.outcome, status: L.gate.status() };
+  });
+}
+
+module.exports = { registerLicense };

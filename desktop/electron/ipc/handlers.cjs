@@ -52,6 +52,8 @@ function buildHandlers(ctx) {
 
   // القسم 7: الأسرار (safeStorage/DPAPI) والتحقق المحلي (تُحقن من main.cjs).
   if (ctx.secure || ctx.auth) require('./secure-handlers.cjs').registerSecure(add, ctx);
+  // الجزء 3.2.7: قنوات الترخيص (تُحقن من main.cjs).
+  if (ctx.license) require('./license-handlers.cjs').registerLicense(add, ctx);
 
   // القنوات غير المنفّذة بعد: فشل صريح بدل الصمت (تُستبدل في الأقسام 5–7).
   for (const [channel, section] of Object.entries(CHANNELS)) {
