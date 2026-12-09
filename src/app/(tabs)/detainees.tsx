@@ -1,5 +1,6 @@
 // SECURECASEDESK_PHASE9_S2 + SECURECASEDESK_UI_V3_DETAINEES — شاشة المحتجزين: لوحة إحصائيات + بحث وفلاتر + بطاقات + ملف محتجز بتبويبات (الحركة التاريخية وسجل التصحيحات).
 // المنطق والصلاحيات واستعلامات القاعدة وعمليات الحفظ كما كانت؛ التغيير في العرض فقط (مع إضافة استعلامات قراءة للإحصائيات).
+// SECURECASEDESK_WIN_S1: القسم 1 (إفراج/نقل/تصحيح بتأكيد داخل النافذة + قفل النقر المزدوج + رسائل نجاح/خطأ واضحة)
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { View, Text, FlatList, Alert, ActivityIndicator } from 'react-native';
 import {
@@ -177,6 +178,12 @@ function parseDate(d: string, m: string, y: string): number | null {
   const dt = new Date(yy, mm - 1, dd);
   if (dt.getFullYear() !== yy || dt.getMonth() !== mm - 1 || dt.getDate() !== dd) return null;
   return dt.getTime();
+}
+
+// SECURECASEDESK_WIN_S1: لا نخفي سبب الفشل؛ يظهر مقتطف قصير من الرسالة الحقيقية ليسهل تشخيصه.
+function errDetail(msg: string): string {
+  const m = String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  return m ? '\n[' + m + ']' : '';
 }
 
 function endOfToday(): number {
@@ -734,6 +741,14 @@ export default function DetaineesScreen() {
   const [cReason, setCReason] = useState('');
   const [cSaving, setCSaving] = useState(false);
   const [cError, setCError] = useState('');
+  // SECURECASEDESK_WIN_S1: تأكيد داخل النافذة نفسها (بدل Alert فوق Modal) + قفل ضد النقر المزدوج + رسالة نجاح داخل الملف.
+  const [aConfirm, setAConfirm] = useState(false);
+  const [cConfirm, setCConfirm] = useState(false);
+  const [notice, setNotice] = useState('');
+  const aPending = useRef<{ ts: number; reason: string; target: CategoryRow | null; newAuthority: string } | null>(null);
+  const cPending = useRef<{ field: CorrectionField; previous: string; next: string; reason: string } | null>(null);
+  const aLock = useRef(false);
+  const cLock = useRef(false);
 
   const loadDetail = async (id: string) => {
     const db = await getDb();
@@ -785,6 +800,7 @@ export default function DetaineesScreen() {
     setMovements([]);
     setCorrections([]);
     setTab('overview');
+    setNotice('');
     setDetailId(id);
     setDetailFailed(false);
     setShowDetail(true);
@@ -801,6 +817,8 @@ export default function DetaineesScreen() {
 
   const closeDetail = () => {
     if (aSaving) return;
+    setNotice('');
+    setAConfirm(false);
     setAction(null);
     setShowTransferPicker(false);
     setShowDetail(false);
@@ -838,6 +856,9 @@ export default function DetaineesScreen() {
     setAProcedure('');
     setASource('');
     setAError('');
+    setAConfirm(false);
+    aPending.current = null;
+    setNotice('');
     setAAuthority(detail.detaining_authority);
     setACategoryId(detail.category_id);
     setAction(type);
@@ -846,6 +867,8 @@ export default function DetaineesScreen() {
   const closeAction = () => {
     if (aSaving) return;
     setShowTransferPicker(false);
+    setAConfirm(false);
+    aPending.current = null;
     setAction(null);
   };
 
@@ -856,6 +879,8 @@ export default function DetaineesScreen() {
     newAuthority: string
   ) => {
     if (!action || !detail || !user || !canAdd) return;
+    if (aLock.current) return; // منع تكرار الحفظ بالنقر المزدوج
+    aLock.current = true;
     const type = action;
     setASaving(true);
     setAError('');
@@ -877,11 +902,14 @@ export default function DetaineesScreen() {
       }
 
       setShowTransferPicker(false);
+      setAConfirm(false);
+      aPending.current = null;
       setAction(null);
       await refreshAfterAction(detail.id);
-      Alert.alert('تم الحفظ', type === 'release' ? 'تم تسجيل الإفراج بنجاح' : 'تم تسجيل النقل بنجاح');
+      setNotice(type === 'release' ? 'تم تسجيل الإفراج بنجاح وتحديث حالة المحتجز والسجل التاريخي' : 'تم تسجيل النقل بنجاح وتحديث الفئة وجهة الحجز والسجل التاريخي');
     } catch (e) {
       console.error('[Detainees] action error:', e);
+      setAConfirm(false);
       const msg = String((e as Error)?.message ?? '');
       if (msg.includes('FORBIDDEN')) {
         setAError('ليست لديك صلاحية تنفيذ هذا الإجراء');
@@ -897,9 +925,10 @@ export default function DetaineesScreen() {
       } else if (msg.includes('CHECK constraint')) {
         setAError('التاريخ غير مقبول، ولم يتم تسجيل أي حركة');
       } else {
-        setAError('تعذر الحفظ ولم يتم تسجيل أي بيانات، حاول مرة أخرى');
+        setAError('تعذر الحفظ ولم يتم تسجيل أي بيانات، حاول مرة أخرى' + errDetail(msg));
       }
     } finally {
+      aLock.current = false;
       setASaving(false);
     }
   };
@@ -953,15 +982,23 @@ export default function DetaineesScreen() {
     }
     setAError('');
     const reason = aReason.trim();
-    const chosenTarget = target;
-    Alert.alert(
-      action === 'release' ? 'تأكيد الإفراج' : 'تأكيد النقل',
-      'سيتم تسجيل الحركة في السجل التاريخي ولا يمكن حذفها لاحقاً. هل تريد المتابعة؟',
-      [
-        { text: 'إلغاء', style: 'cancel' },
-        { text: 'تأكيد', onPress: () => persistAction(ts, reason, chosenTarget, newAuthority) },
-      ]
-    );
+    aPending.current = { ts, reason, target, newAuthority };
+    setAConfirm(true);
+  };
+
+  const confirmAction = () => {
+    const p = aPending.current;
+    if (!p || aSaving) return;
+    void persistAction(p.ts, p.reason, p.target, p.newAuthority);
+  };
+
+  const actionSummary = (): string => {
+    const p = aPending.current;
+    if (!p || !detail) return '';
+    if (action === 'release') {
+      return 'سيتم تسجيل إفراج «' + detail.full_name + '» بتاريخ ' + formatDate(p.ts) + ' (نوع الخروج: ' + (aExitType ?? '') + '). لا يمكن حذف الحركة أو تعديلها لاحقاً.';
+    }
+    return 'سيتم نقل «' + detail.full_name + '» إلى «' + (p.target?.name ?? '') + '»' + (p.newAuthority ? ' - ' + p.newAuthority : '') + ' بتاريخ ' + formatDate(p.ts) + '. لا يمكن حذف الحركة أو تعديلها لاحقاً.';
   };
 
   const openRedetain = async () => {
@@ -1071,11 +1108,16 @@ export default function DetaineesScreen() {
     setCValue(detail.full_name);
     setCReason('');
     setCError('');
+    setCConfirm(false);
+    cPending.current = null;
+    setNotice('');
     setShowCorrection(true);
   };
 
   const closeCorrection = () => {
     if (cSaving) return;
+    setCConfirm(false);
+    cPending.current = null;
     setShowCorrection(false);
   };
 
@@ -1093,6 +1135,8 @@ export default function DetaineesScreen() {
     reason: string
   ) => {
     if (!detail || !user || !canCorrect) return;
+    if (cLock.current) return; // منع تكرار الحفظ بالنقر المزدوج
+    cLock.current = true;
     const detaineeId = detail.id;
     setCSaving(true);
     setCError('');
@@ -1100,10 +1144,13 @@ export default function DetaineesScreen() {
       await correctPeriodField(session, { detaineeId, field, previous, next, reason });
 
       setShowCorrection(false);
+      setCConfirm(false);
+      cPending.current = null;
       await refreshAfterAction(detaineeId);
-      Alert.alert('تم الحفظ', 'تم تسجيل التصحيح وحفظ القيمة السابقة في السجل');
+      setNotice('تم تسجيل التصحيح وحفظ القيمة السابقة والجديدة في سجل التصحيحات');
     } catch (e) {
       console.error('[Detainees] correction error:', e);
+      setCConfirm(false);
       const msg = String((e as Error)?.message ?? '');
       if (msg.includes('FORBIDDEN')) {
         setCError('التصحيح من صلاحيات المدير فقط');
@@ -1111,9 +1158,10 @@ export default function DetaineesScreen() {
         setCError('تغيّرت القيمة الحالية، تم تحديث البيانات، راجعها وأعد المحاولة');
         await refreshAfterAction(detaineeId);
       } else {
-        setCError('تعذر الحفظ ولم يتم تسجيل أي بيانات، حاول مرة أخرى');
+        setCError('تعذر الحفظ ولم يتم تسجيل أي بيانات، حاول مرة أخرى' + errDetail(msg));
       }
     } finally {
+      cLock.current = false;
       setCSaving(false);
     }
   };
@@ -1140,15 +1188,14 @@ export default function DetaineesScreen() {
       return;
     }
     setCError('');
-    const field = cField;
-    Alert.alert(
-      'تأكيد التصحيح',
-      'ستُحفظ القيمة السابقة في سجل التصحيحات ولا يمكن تعديله أو حذفه لاحقاً. هل تريد المتابعة؟',
-      [
-        { text: 'إلغاء', style: 'cancel' },
-        { text: 'تأكيد', onPress: () => persistCorrection(field, previous, next, reason) },
-      ]
-    );
+    cPending.current = { field: cField, previous, next, reason };
+    setCConfirm(true);
+  };
+
+  const confirmCorrection = () => {
+    const p = cPending.current;
+    if (!p || cSaving) return;
+    void persistCorrection(p.field, p.previous, p.next, p.reason);
   };
 
   /* ───── مشتقات العرض ───── */
@@ -1347,6 +1394,7 @@ export default function DetaineesScreen() {
               <Pill label={detail.status} color={statusColor(detail.status)} />
               <Text style={[Type.caption, { color: Colors.textMuted }]}>{'مدة الاحتجاز: ' + durationText(detail.admission_date, detail.release_date)}</Text>
             </View>
+            {notice ? <NoteBanner icon={Check} color={Palette.green} text={notice} /> : null}
             <View style={{ marginHorizontal: -18, marginBottom: 14 }}><FilterChips options={detailTabs} value={tab} onChange={setTab} /></View>
 
             {tab === 'overview' ? <OverviewTab detail={detail} transfers={transfersCount} /> : null}
@@ -1392,7 +1440,7 @@ export default function DetaineesScreen() {
         <SelectField label="الفئة *" value={selectedCategory?.name} placeholder="اختر الفئة" onPress={() => setShowPicker(true)} disabled={saving} />
         <DateFields label="تاريخ الدخول *" d={day} m={month} y={year} setD={setDay} setM={setMonth} setY={setYear} editable={!saving} />
         <SelectField label="وضع المحتجز" value={fStatus} placeholder="اختر الوضع" onPress={() => setFListPick('status')} disabled={saving} />
-        <DateFields label="تاريخ إحالة الملف إلى النيابة (اختياري)" d={fRefD} m={fRefM} y={fRefY} setD={setFRefD} setM={setFRefM} setY={setFRefY} editable={!saving} />
+        <DateFields label="تاريخ إحالة الملف إلى النيابة أو المحكمة (اختياري، يُقبل تاريخ مستقبلي)" d={fRefD} m={fRefM} y={fRefY} setD={setFRefD} setM={setFRefM} setY={setFRefY} editable={!saving} />
         <Field label="ملاحظات" value={fNotes} onChangeText={setFNotes} editable={!saving} placeholder="مثال: سبب التأخير، تمديد بتاريخ..." multiline />
       </Sheet>
 
@@ -1450,13 +1498,16 @@ export default function DetaineesScreen() {
         title={action === 'release' ? 'تسجيل خروج' : 'تسجيل نقل'}
         subtitle={detail ? detail.full_name : undefined}
         footer={<>
-          <ActionBtn label={action === 'release' ? 'تسجيل الإفراج' : 'تسجيل النقل'} icon={Check} solid
-            color={action === 'release' ? Palette.green : Palette.blue} onPress={submitAction} loading={aSaving} />
-          <Btn label="إلغاء" variant="ghost" onPress={closeAction} disabled={aSaving} />
+          <ActionBtn label={aConfirm ? 'تأكيد وحفظ نهائي' : (action === 'release' ? 'تسجيل الإفراج' : 'تسجيل النقل')} icon={Check} solid
+            color={action === 'release' ? Palette.green : Palette.blue} onPress={aConfirm ? confirmAction : submitAction} loading={aSaving} />
+          <Btn label={aConfirm ? 'رجوع للتعديل' : 'إلغاء'} variant="ghost" onPress={aConfirm ? () => setAConfirm(false) : closeAction} disabled={aSaving} />
         </>}>
         <ErrorBanner text={aError} />
         <NoteBanner icon={Lock} color={action === 'release' ? Palette.green : Palette.blue}
           text="تُسجَّل الحركة في السجل التاريخي ولا يمكن حذفها أو تعديلها لاحقاً." />
+        {aConfirm ? (
+          <NoteBanner icon={Check} color={action === 'release' ? Palette.green : Palette.blue} text={actionSummary()} />
+        ) : (<>
         {action === 'transfer' ? (
           <>
             <SelectField label="الفئة الجديدة *" value={transferCategoryName} placeholder="اختر الفئة" onPress={() => setShowTransferPicker(true)} disabled={aSaving} />
@@ -1472,6 +1523,7 @@ export default function DetaineesScreen() {
           </>
         ) : null}
         <Field label="السبب" value={aReason} onChangeText={setAReason} editable={!aSaving} placeholder="اختياري" />
+        </>)}
       </Sheet>
 
       <Sheet visible={showExitPicker} onClose={() => setShowExitPicker(false)} title="نوع الخروج">
@@ -1544,12 +1596,16 @@ export default function DetaineesScreen() {
       {/* تصحيح البيانات */}
       <Sheet visible={showCorrection} onClose={closeCorrection} title="تصحيح بيانات المحتجز" subtitle={detail ? detail.full_name : undefined}
         footer={<>
-          <ActionBtn label="حفظ التصحيح" icon={Check} solid color={Palette.gold} onPress={submitCorrection} loading={cSaving} />
-          <Btn label="إلغاء" variant="ghost" onPress={closeCorrection} disabled={cSaving} />
+          <ActionBtn label={cConfirm ? 'تأكيد وحفظ نهائي' : 'حفظ التصحيح'} icon={Check} solid color={Palette.gold} onPress={cConfirm ? confirmCorrection : submitCorrection} loading={cSaving} />
+          <Btn label={cConfirm ? 'رجوع للتعديل' : 'إلغاء'} variant="ghost" onPress={cConfirm ? () => setCConfirm(false) : closeCorrection} disabled={cSaving} />
         </>}>
         <ErrorBanner text={cError} />
         <NoteBanner icon={ShieldCheck} color={Palette.gold}
           text="لا تُحذف القيمة القديمة، بل تُحفظ في سجل التصحيحات مع السبب واسم المنفّذ، ولا يمكن تعديل السجل أو حذفه." />
+        {cConfirm ? (
+          <NoteBanner icon={Check} color={Palette.gold}
+            text={'سيتم تصحيح «' + fieldLabel(cPending.current?.field ?? cField) + '» من «' + (cPending.current?.previous ?? '') + '» إلى «' + (cPending.current?.next ?? '') + '» (السبب: ' + (cPending.current?.reason ?? '') + '). تبقى القيمة السابقة محفوظة في سجل التصحيحات ولا يمكن تعديله أو حذفه.'} />
+        ) : (<>
         <Text style={[Type.h3, { color: Colors.textPrimary, textAlign: 'right', marginBottom: 8 }]}>الحقل المراد تصحيحه</Text>
         <View style={{ marginHorizontal: -18, marginBottom: 14 }}>
           <FilterChips
@@ -1562,6 +1618,7 @@ export default function DetaineesScreen() {
         </View>
         <Field label="القيمة الجديدة *" value={cValue} onChangeText={setCValue} editable={!cSaving} placeholder="القيمة الصحيحة" />
         <Field label="سبب التصحيح *" value={cReason} onChangeText={setCReason} editable={!cSaving} placeholder="مثال: خطأ في الإدخال" />
+        </>)}
       </Sheet>
     </Screen>
   );

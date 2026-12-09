@@ -2,6 +2,7 @@
 // الواجهة المستعملة في src فقط: openDatabaseAsync / defaultDatabaseDirectory / getFirstAsync / getAllAsync / runAsync / execAsync /
 // withTransactionAsync / closeAsync / databasePath. المسارات نصوص عادية بشرطات مائلة أمامية (C:/Users/...) كما تتوقع src.
 import { getBridge, parseScdError, SCD_CHANNELS } from './bridge-contract';
+import { createTxQueue } from './tx-queue';
 
 const CH = SCD_CHANNELS.db;
 
@@ -30,6 +31,8 @@ export class SQLiteDatabase {
   readonly databasePath: string;
   private readonly handle: number;
   private closed = false;
+  // SECURECASEDESK_WIN_S1: معاملة واحدة فقط في كل مرة على الاتصال نفسه (التدقيق/المزامنة/الحفظ كانت تتصادم: «توجد معاملة نشطة بالفعل»).
+  private readonly txQueue = createTxQueue();
   constructor(handle: number, path: string) { this.handle = handle; this.databasePath = path; }
   private live(): number {
     if (this.closed) throw new DesktopDbError('DB_NOT_OPEN', 'اتصال قاعدة البيانات مغلق');
@@ -46,6 +49,9 @@ export class SQLiteDatabase {
     return call<T | null>(CH.first, { handle: this.live(), sql, params: normParams(params) });
   }
   async withTransactionAsync(task: () => Promise<void>): Promise<void> {
+    return this.txQueue.run(() => this.runTransaction(task));
+  }
+  private async runTransaction(task: () => Promise<void>): Promise<void> {
     const handle = this.live();
     await call(CH.tx, { handle, action: 'begin' });
     try { await task(); } catch (e) {

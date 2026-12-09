@@ -41,6 +41,16 @@ describe('detainees form builder', () => {
     assert.match(err({ ...base(), admission: { d: '26', m: '11', y: '2026' } }), /المستقبل/);
   });
 
+  // SECURECASEDESK_WIN_S1: تاريخ الإحالة إلى النيابة/المحكمة قد يكون مستقبلياً (موعد إحالة مجدول).
+  test('referral date may be in the future (scheduled referral) but never before admission', () => {
+    const next = buildDetentionInput({ ...base(), referral: { d: '1', m: '12', y: '2026' } }, NOW);
+    assert.equal(next.ok && next.input.period?.prosecution_referral_date, new Date(2026, 11, 1).getTime());
+    const far = buildDetentionInput({ ...base(), referral: { d: '15', m: '3', y: '2027' } }, NOW);
+    assert.equal(far.ok && far.input.period?.prosecution_referral_date, new Date(2027, 2, 15).getTime());
+    assert.match(err({ ...base(), referral: { d: '24', m: '11', y: '2026' } }), /لا يسبق/);
+    assert.match(err({ ...base(), referral: { d: '31', m: '2', y: '2027' } }), /إحالة/);
+  });
+
   test('referral date is optional but must be valid and not before admission', () => {
     assert.match(err({ ...base(), referral: { d: '1', m: '', y: '' } }), /إحالة/);
     assert.match(err({ ...base(), referral: { d: '24', m: '11', y: '2026' } }), /لا يسبق/);

@@ -77,7 +77,7 @@ export function buildDetentionInput(v: DetentionFormValues, now: number = Date.n
   if (!isBlank(v.referral)) {
     referral = parseDate(v.referral);
     if (referral === null) return fail('تاريخ إحالة الملف إلى النيابة غير صحيح');
-    if (referral > endToday.getTime()) return fail('تاريخ الإحالة لا يمكن أن يكون في المستقبل');
+    // SECURECASEDESK_WIN_S1: تاريخ الإحالة إلى النيابة/المحكمة قد يكون مستقبلياً (موعد إحالة مجدول). يبقى منع سبق تاريخ الدخول.
     if (referral < new Date(new Date(admission).setHours(0, 0, 0, 0)).getTime()) {
       return fail('تاريخ الإحالة لا يسبق تاريخ الدخول');
     }
