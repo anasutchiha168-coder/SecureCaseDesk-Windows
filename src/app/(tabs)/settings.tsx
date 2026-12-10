@@ -62,6 +62,7 @@ function Group({ title, hint, children, delay = 0 }: { title: string; hint?: str
 const DEV = {
   version: 'v2.2',
   developer: 'Anas obali',
+  publisher: 'Anas oblai',
   email: 'obalians83@gmail.com',
   rights: 'جميع الحقوق محفوظة © 2026 Anas obali',
 } as const;
@@ -261,7 +262,7 @@ export default function SettingsScreen() {
         {/* حول التطبيق */}
         <Group title="حول التطبيق" delay={240}>
 <SettingRow icon={Info} title="الإصدار" subtitle={DEV.version} color={Pal.blue} />
-<SettingRow icon={Info} title="الناشر" subtitle="Anas oblai" color={Pal.blue} />
+<SettingRow icon={Info} title="الناشر" subtitle={DEV.publisher} color={Pal.blue} />
 <SettingRow icon={UserRound} title="المطوّر" subtitle={DEV.developer} color={Pal.cyan} />
 <SettingRow icon={Copyright} title="الحقوق" subtitle={DEV.rights} color={Pal.gold} />
 <SettingRow icon={Mail} title="البريد الإلكتروني" subtitle={DEV.email} color={Pal.green}
