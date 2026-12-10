@@ -43,21 +43,55 @@ function secureAnchor(secure) {
   };
 }
 
-function fileAnchor(dir, fsImpl = fs) {
-  const file = dir ? path.join(dir, 'install.anchor') : null;
+// 3.7.3.2.3 — حماية ملف المعرّف: DPAPI على مستوى الجهاز (يقرؤه كل حسابات الجهاز) + صلاحيات NTFS
+const PROTECTED_PREFIX = 'dpapi1:';
+const winPath = (...p) => path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', ...p);
+
+function dpapiProtector(execFileSync) {
+  const run = (op, b64) => String(execFileSync(winPath('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command',
+    "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); " +
+    "[Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::" + op + "($b,$null,'LocalMachine')))"],
+    { input: b64, encoding: 'utf8', windowsHide: true, timeout: 15000 })).trim();
   return {
-    name: 'file',
-    available: () => !!dir,
-    read: () => {
-      try { return fsImpl.readFileSync(file, 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
-    },
-    write: (text) => {
-      fsImpl.mkdirSync(dir, { recursive: true });
-      const tmp = file + '.tmp';
-      fsImpl.writeFileSync(tmp, text, 'utf8');
-      fsImpl.renameSync(tmp, file);
-    },
+    protect: (text) => run('Protect', Buffer.from(text, 'utf8').toString('base64')),
+    unprotect: (blob) => Buffer.from(run('Unprotect', blob), 'base64').toString('utf8'),
   };
+}
+
+// SYSTEM والمسؤولون: كامل | مالك الملف: تعديل | بقية المستخدمين: قراءة فقط
+function restrictFileAcl(execFileSync) {
+  return (file) => execFileSync(winPath('icacls.exe'), [file, '/inheritance:r', '/grant:r',
+    '*S-1-5-18:F', '*S-1-5-32-544:F', '*S-1-3-4:M', '*S-1-5-32-545:R'], { windowsHide: true, timeout: 15000 });
+}
+
+function fileAnchor(dir, fsImpl = fs, { protector, harden, logger } = {}) {
+  const file = dir ? path.join(dir, 'install.anchor') : null;
+  const write = (text) => {
+    let data = text;
+    if (protector) {
+      const blob = protector.protect(text);
+      if (protector.unprotect(blob) !== text) throw err('INSTALLATION_ID_PROTECT_FAILED', 'تعذّر التحقق من حماية المعرّف');
+      data = PROTECTED_PREFIX + blob;
+    }
+    fsImpl.mkdirSync(dir, { recursive: true });
+    const tmp = file + '.' + process.pid + '.tmp';
+    try {
+      fsImpl.writeFileSync(tmp, data, 'utf8');
+      if (harden) { try { harden(tmp); } catch { try { logger && logger.warn('installation-id: تعذّر ضبط صلاحيات الملف'); } catch { /* سجل فقط */ } } }
+      fsImpl.renameSync(tmp, file); // الملف السابق لا يُمسّ إلا بعد اكتمال الجديد
+    } catch (e) { try { fsImpl.unlinkSync(tmp); } catch { /* لا يوجد */ } throw e; }
+  };
+  const read = () => {
+    let raw;
+    try { raw = fsImpl.readFileSync(file, 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
+    if (raw.startsWith(PROTECTED_PREFIX)) {
+      if (!protector) return raw;
+      return protector.unprotect(raw.slice(PROTECTED_PREFIX.length)); // تلف = رمي خطأ (مرساة غير صالحة)
+    }
+    if (protector) { try { write(raw); } catch { /* ملف قديم: يبقى كما هو ويُعاد المحاولة لاحقاً */ } }
+    return raw;
+  };
+  return { name: 'file', available: () => !!dir, read, write };
 }
 
 function registryAnchor(execFileSync, platform = process.platform) {
@@ -177,6 +211,6 @@ function createInstallationIdentity(opts = {}) {
 
 module.exports = {
   createInstallationIdentity, secureAnchor, fileAnchor, registryAnchor, defaultMachineGuid,
-  generateInstallationId, isValidInstallationId,
+  generateInstallationId, isValidInstallationId, dpapiProtector, restrictFileAcl,
   ID_RE, SECURE_KEY, REG_KEY, REG_VALUE, SCHEMA,
 };

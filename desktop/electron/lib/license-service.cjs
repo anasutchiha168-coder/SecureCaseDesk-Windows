@@ -1,4 +1,5 @@
 'use strict';
+const fs = require('node:fs');
 // الجزء 3.2.7 — تركيب أجزاء الترخيص (3.2.1–3.2.6) في خدمة واحدة تُنشأ مرة عند الإقلاع من main.cjs.
 // كل الاعتماديات تُحقن (secure, execFileSync, المسارات، الساعة) فيُختبر التركيب كاملاً دون Electron.
 //   المعرّف 3.2.2  ← مراسي: التخزين الآمن + %PROGRAMDATA%\SecureCaseDesk\install.anchor + HKCU
@@ -60,7 +61,8 @@ function createLicenseService(opts = {}) {
 
   const anchors = opts.anchors || [
     ID.secureAnchor(secure),
-    ID.fileAnchor(programDataDir || path.join(userDataDir, 'anchor')),
+    ID.fileAnchor(programDataDir || path.join(userDataDir, 'anchor'), fs, platform === 'win32' && typeof execFileSync === 'function'
+      ? { protector: ID.dpapiProtector(execFileSync), harden: ID.restrictFileAcl(execFileSync), logger } : {}), // 3.7.3.2.3
     ID.registryAnchor(execFileSync, platform),
   ];
   const identity = ID.createInstallationIdentity({ anchors, getMachineGuid, logger, now });

@@ -1,0 +1,105 @@
+'use strict';
+// الجزء 3.2.7 — تركيب أجزاء الترخيص (3.2.1–3.2.6) في خدمة واحدة تُنشأ مرة عند الإقلاع من main.cjs.
+// كل الاعتماديات تُحقن (secure, execFileSync, المسارات، الساعة) فيُختبر التركيب كاملاً دون Electron.
+//   المعرّف 3.2.2  ← مراسي: التخزين الآمن + %PROGRAMDATA%\SecureCaseDesk\install.anchor + HKCU
+//   الخزنة 3.2.5   ← نسخ: ProgramData + userData، مراسي: ملف + DPAPI + HKCU، مفتاح = MachineGuid|InstallationId
+//   التفعيل 3.2.1  ← buildRecord من 3.2.4 (30 يوماً ثابتة، لا تُقرأ من الطلب)
+//   الاستعادة 3.2.6 ← restore() عند الإقلاع
+//   البوابة 3.2.7  ← القرار + حارس القنوات
+// المُتحقِّق في هذا الجزء = تفعيل أول محلي (اسم المالك + تأكيد صريح). التحقق بملف ترخيص موقَّع من المالك = 3.4–3.5.
+const path = require('node:path');
+const { ScdError } = require('./errors.cjs');
+const ID = require('./installation-id.cjs');
+const V = require('./license-vault.cjs');
+const P = require('./license-period.cjs');
+const { createActivationManager } = require('./license-activation.cjs');
+const { createRestoreManager } = require('./license-restore.cjs');
+const { loadPublicKeys } = require('./license-owner-signature.cjs');
+const { createLicenseGate } = require('./license-gate.cjs');
+const { verifyLicenseFile } = require('./license-verifier.cjs'); // الجزء 3.5
+const { createLedger } = require('./license-ledger.cjs'); // الجزء 3.6.4
+const { createRenewalManager } = require('./license-renewal.cjs'); // الجزء 3.6.4
+
+const CONTROL_RE = /[\u0000-\u001f\u007f]/;
+const OWNER_MIN = 2;
+const OWNER_MAX = 120;
+
+function cleanOwnerName(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.normalize('NFC').trim().replace(/\s+/g, ' ');
+  if (s.length < OWNER_MIN || s.length > OWNER_MAX || CONTROL_RE.test(s)) return null;
+  return s;
+}
+
+// مُتحقِّق التفعيل الأول (3.2): يرفض أي طلب ناقص. لا يقبل مدة أو تواريخ من الطلب (تُتجاهل في buildRecord أصلاً).
+async function trialValidator({ installationId, request } = {}) {
+  if (typeof installationId !== 'string' || !ID.ID_RE.test(installationId)) return false;
+  if (!request || typeof request !== 'object' || request.confirmed !== true) return false;
+  return cleanOwnerName(request.ownerName) === request.ownerName;
+}
+
+function defaultProgramDataDir(env = process.env, platform = process.platform) {
+  return platform === 'win32' && env.ProgramData ? path.join(env.ProgramData, 'SecureCaseDesk') : null;
+}
+
+function createLicenseService(opts = {}) {
+  const { userDataDir, secure, execFileSync, appVersion, logger } = opts;
+  const platform = opts.platform || process.platform;
+  const programDataDir = opts.programDataDir === undefined ? defaultProgramDataDir(opts.env, platform) : opts.programDataDir;
+  const now = typeof opts.now === 'function' ? opts.now : Date.now;
+  if (typeof userDataDir !== 'string' || !userDataDir) throw new ScdError('INVALID_PAYLOAD', 'userDataDir مطلوب');
+  if (typeof appVersion !== 'string' || !appVersion) throw new ScdError('INVALID_PAYLOAD', 'appVersion مطلوب');
+
+  let guidCache = null;
+  const getMachineGuid = () => {
+    if (guidCache) return guidCache;
+    const g = typeof opts.getMachineGuid === 'function' ? opts.getMachineGuid() : ID.defaultMachineGuid(execFileSync, platform);
+    if (typeof g === 'string' && g.length >= 8) guidCache = g;
+    return g;
+  };
+
+  const anchors = opts.anchors || [
+    ID.secureAnchor(secure),
+    ID.fileAnchor(programDataDir || path.join(userDataDir, 'anchor')),
+    ID.registryAnchor(execFileSync, platform),
+  ];
+  const identity = ID.createInstallationIdentity({ anchors, getMachineGuid, logger, now });
+  const getInstallationId = () => identity.getInstallationId();
+  const getKeyMaterial = () => `${getMachineGuid()}|${getInstallationId()}`;
+  const ownerKeys = typeof opts.ownerKeys === 'function' ? opts.ownerKeys : () => { try { return loadPublicKeys(); } catch { return []; } }; // ملف مفاتيح تالف = لا توقيع صالح (فشل مغلق)؛ opts.ownerKeys للاختبارات فقط (main لا يمرّره)
+
+  const slots = opts.slots || V.createDefaultSlots({ userDataDir, programDataDir, installDir: opts.installDir, secure, execFileSync, platform });
+  const vault = V.createVaultStore({ records: slots.records, markers: slots.markers, getKeyMaterial, getExpectedInstallationId: getInstallationId, ownerKeys, logger });
+  const activation = createActivationManager({
+    store: vault, getInstallationId, validateActivation: trialValidator, logger, now,
+    buildRecord: P.createRecordBuilder({ appVersion }),
+  });
+  const restore = createRestoreManager({ store: vault, getInstallationId, dir: userDataDir, ownerKeys, getKeyMaterial, logger, now });
+  const baseClock = slots.clock ? require('./license-clock.cjs').createClockGuard({ slots: slots.clock, getKeyMaterial, now }) : null;
+  // 3.6.9: لا نعتمد على ساعة الجهاز وحدها؛ وقت آخر تجديد في الدفتر حدّ أدنى حتى لو حُذفت علامات الساعة
+  const lastRenewalAt = () => { try { const e = ledger.last(); return e ? Date.parse(e.at) || 0 : 0; } catch { return 0; } };
+  const clock = baseClock && { ...baseClock, check: (floor) => baseClock.check(Math.max(floor, lastRenewalAt())) };
+  const gate = createLicenseGate({
+    appVersion, // 3.6.7
+    clock,
+    restore, activation, logger, now, timers: opts.timers, onChange: opts.onChange,
+    getDisplayCode: () => identity.resolve().displayCode,
+  });
+  // 3.5: تحقق فقط (لا يكتب ولا يطبّق). الاستيراد والتجديد = 3.6.
+  const verifyLicense = (text, extra = {}) => verifyLicenseFile(text, {
+    keys: ownerKeys(), installationId: getInstallationId(), appVersion, nowMs: Number(now()), lastTrustedMs: extra.lastTrustedMs,
+  });
+  // 3.6.4: دفتر التجديدات + مدير التطبيق. عند غياب slots.ledger (اختبارات/تهيئة بسيطة) يُستعمل ملف في userData.
+  const ledgerSlots = slots.ledger || { records: [V.fileSlot(path.join(userDataDir, 'license.ledger'), 'ledger-userdata')], markers: [V.fileSlot(path.join(userDataDir, 'ledger.mark'), 'ledger-markfile')] };
+  const ledger = createLedger({ records: ledgerSlots.records, markers: ledgerSlots.markers, getKeyMaterial, logger, now });
+  const renewal = createRenewalManager({
+    vault, ledger, verify: (text) => verifyLicense(text), records: slots.records, backupDir: path.join(userDataDir, 'license-backups'), clock, logger, now,
+  });
+  const audit = require('./license-audit.cjs').attachAudit({ userDataDir, programDataDir, getKeyMaterial, getInstallationId, vault, gate, renewal, logger, now });
+  // 3.7.2.5: واجهتان آمنتان لدورة التشغيل (لا ترميان استثناءً). flush = حفظ عند الإغلاق، peek = قراءة فقط عند الإقلاع.
+  const flushClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.flush(); } catch { return { ok: false, code: 'CLOCK_FLUSH_FAILED' }; } };
+  const peekClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.peek(); } catch { return { ok: false, code: 'CLOCK_PEEK_FAILED' }; } };
+  return { audit, identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock };
+}
+
+module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };
