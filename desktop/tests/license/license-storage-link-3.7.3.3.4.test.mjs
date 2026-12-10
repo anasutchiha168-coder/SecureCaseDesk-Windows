@@ -111,8 +111,8 @@ test('الخزنة القديمة فارغة والتخزين الجديد با�
   for (const f of ['pd/license.dat', 'ud/license.dat', 'pd/license.mark']) fs.rmSync(path.join(m.root, f), { force: true }); for (const k of Object.keys(m.mem)) delete m.mem[k];
   m.boot(); m.svc.gate.refresh(); assert.equal(m.svc.storage.status().status, 'LEGACY_MISSING_STORE_PRESENT'); assert.equal(m.svc.storage.status().ok, false);
   assert.equal(stored(m).record.activatedAt, orig.activatedAt); assert.equal(gens(m.sd).length, 1);
-  m.advance(40 * DAY); await activate(m); // تفعيل جديد بعد الحذف الكامل: لا يستبدل ما في التخزين الدائم
-  assert.equal(stored(m).record.activatedAt, orig.activatedAt); assert.equal(m.svc.storage.status().status, 'CONFLICT_IMMUTABLE');
+  m.advance(40 * DAY); await assert.rejects(() => activate(m)); // 3.7.3.4.4: لم يعد التفعيل الجديد مسموحاً بعد الحذف (أثر الربط باقٍ)
+  assert.equal(stored(m).record.activatedAt, orig.activatedAt); assert.equal(gens(m.sd).length, 1);
 });
 test('Windows بلا execFileSync (لا DPAPI): يُعطَّل التخزين ولا يُكتب الترخيص نصاً عادياً أبداً، والترخيص يعمل', async () => {
   const m = machine(); m.boot({ licenseStore: undefined, platform: 'win32' }); const r = await activate(m);

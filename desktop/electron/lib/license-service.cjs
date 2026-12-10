@@ -24,6 +24,7 @@ const { createStorageBackedVault } = require('./license-storage-bridge.cjs'); //
 const { createMigrationStore, defaultStoreDir } = require('./license-migration.cjs'); // الجزء 3.7.3.3.3
 const { createBindingStore, createDefaultBindingSlots } = require('./license-binding.cjs'); // الجزء 3.7.3.4.2
 const { createBindingVerifier } = require('./license-binding-verify.cjs'); // الجزء 3.7.3.4.3
+const { createActivationGuard } = require('./license-activation-guard.cjs'); // الجزء 3.7.3.4.4
 
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const OWNER_MIN = 2;
@@ -101,9 +102,14 @@ function createLicenseService(opts = {}) {
   const safeBind = (record, reason) => {
     try { if (record) binding.bind(record, { reason }); } catch (e) { try { logger && logger.warn && logger.warn(`license-binding: ${(e && e.code) || 'ERROR'} (${reason})`); } catch { /* لا يكسر التدفق */ } }
   };
+  // 3.7.3.4.4: خزنة فارغة + أثر تفعيل سابق = «محذوفة» (LICENSE_DELETED) ← استرداد إداري فقط، لا تفعيل جديد ولا فترة مجانية جديدة. قراءة فقط؛ لا حذف.
+  const activationGuard = createActivationGuard({ binding, ledger: { inspect: () => ledger.inspect() }, dirs: [userDataDir, programDataDir], now, logger });
+  const refuseOrphan = (r) => { if (r && r.state === 'NONE' && activationGuard.check().blocked) throw new ScdError('LICENSE_DELETED', 'بيانات الترخيص محذوفة مع بقاء أثر تفعيل سابق؛ لا يُمنح تفعيل جديد'); return r; };
   const vault = {
     ...bridgedVault,
-    createExclusive(record, o) { const created = bridgedVault.createExclusive(record, o); if (created) safeBind(record, 'activation'); return created; },
+    inspect() { return refuseOrphan(bridgedVault.inspect()); },
+    read() { return refuseOrphan(bridgedVault.inspect()).record; },
+    createExclusive(record, o) { refuseOrphan(bridgedVault.inspect()); const created = bridgedVault.createExclusive(record, o); if (created) safeBind(record, 'activation'); return created; },
     replace(next, o) { const out = bridgedVault.replace(next, o); safeBind(out, 'renewal'); return out; },
     recover(next, o) { const out = bridgedVault.recover(next, o); safeBind(out && out.record, 'recovery'); return out; },
   };
@@ -139,7 +145,7 @@ function createLicenseService(opts = {}) {
   // 3.7.2.5: واجهتان آمنتان لدورة التشغيل (لا ترميان استثناءً). flush = حفظ عند الإغلاق، peek = قراءة فقط عند الإقلاع.
   const flushClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.flush(); } catch { return { ok: false, code: 'CLOCK_FLUSH_FAILED' }; } };
   const peekClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.peek(); } catch { return { ok: false, code: 'CLOCK_PEEK_FAILED' }; } };
-  return { audit, identity, vault, binding, bindingVerifier, verifyBinding: (o) => bindingVerifier.verify(o), activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
+  return { audit, identity, vault, binding, bindingVerifier, activationGuard, verifyBinding: (o) => bindingVerifier.verify(o), activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };
