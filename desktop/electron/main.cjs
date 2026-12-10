@@ -273,6 +273,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       licenseGate.observe('launch'); // قراءة فقط: الإقلاع لا يبدأ العدّاد
       const ld = licenseGate.refresh();
       logger.info('license: ' + (ld.allowed ? 'مسموح' : 'مرفوض') + ' (' + ld.reason + ')');
+      if (licenseSvc && licenseSvc.storage) { const ss = licenseSvc.storage.status(); logger.info('license: التخزين الدائم (3.7.3.3.4) — ' + ss.status + (ss.code ? ' (' + ss.code + ')' : '')); }
       licenseGate.onChange((next) => {
         if (!next.allowed && dbService) dbService.closeAll(); // إغلاق نظيف للقاعدة قبل عرض شاشة الترخيص
         setTimeout(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(entryUrl()); }, 400);

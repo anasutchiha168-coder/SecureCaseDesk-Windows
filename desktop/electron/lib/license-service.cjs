@@ -20,6 +20,8 @@ const { createLicenseGate } = require('./license-gate.cjs');
 const { verifyLicenseFile } = require('./license-verifier.cjs'); // الجزء 3.5
 const { createLedger } = require('./license-ledger.cjs'); // الجزء 3.6.4
 const { createRenewalManager } = require('./license-renewal.cjs'); // الجزء 3.6.4
+const { createStorageBackedVault } = require('./license-storage-bridge.cjs'); // الجزء 3.7.3.3.4
+const { createMigrationStore, defaultStoreDir } = require('./license-migration.cjs'); // الجزء 3.7.3.3.3
 
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const OWNER_MIN = 2;
@@ -41,6 +43,21 @@ async function trialValidator({ installationId, request } = {}) {
 
 function defaultProgramDataDir(env = process.env, platform = process.platform) {
   return platform === 'win32' && env.ProgramData ? path.join(env.ProgramData, 'SecureCaseDesk') : null;
+}
+
+// 3.7.3.3.4: تحديد التخزين الدائم. opts.licenseStorage === false يعطّله (اختبارات/تهيئة بسيطة)، opts.licenseStore يحقن متجراً جاهزاً.
+// على Windows بلا execFileSync لا يمكن DPAPI: لا نكتب الترخيص نصاً عادياً أبداً، فيُعطَّل التخزين (الخزنة القديمة تعمل كما هي).
+function resolveLicenseStore({ opts, platform, programDataDir, userDataDir, execFileSync, logger }) {
+  if (opts.licenseStorage === false) return { store: null, mode: 'STORAGE_DISABLED' };
+  if (opts.licenseStore) return { store: opts.licenseStore, mode: null };
+  if (platform === 'win32' && typeof execFileSync !== 'function') return { store: null, mode: 'DPAPI_UNAVAILABLE' };
+  try {
+    const dir = opts.licenseStoreDir || defaultStoreDir(programDataDir, userDataDir);
+    return { store: createMigrationStore({ dir, installDir: opts.installDir, execFileSync, platform, logger }), mode: null };
+  } catch (e) {
+    try { logger && logger.error && logger.error('license-storage: تعذّرت تهيئة التخزين الدائم (' + ((e && e.code) || 'INIT') + ') — تستمر الخزنة الحالية'); } catch { /* لا شيء */ }
+    return { store: null, mode: 'STORAGE_INIT_FAILED' };
+  }
 }
 
 function createLicenseService(opts = {}) {
@@ -71,7 +88,11 @@ function createLicenseService(opts = {}) {
   const ownerKeys = typeof opts.ownerKeys === 'function' ? opts.ownerKeys : () => { try { return loadPublicKeys(); } catch { return []; } }; // ملف مفاتيح تالف = لا توقيع صالح (فشل مغلق)؛ opts.ownerKeys للاختبارات فقط (main لا يمرّره)
 
   const slots = opts.slots || V.createDefaultSlots({ userDataDir, programDataDir, installDir: opts.installDir, secure, execFileSync, platform });
-  const vault = V.createVaultStore({ records: slots.records, markers: slots.markers, getKeyMaterial, getExpectedInstallationId: getInstallationId, ownerKeys, logger });
+  const rawVault = V.createVaultStore({ records: slots.records, markers: slots.markers, getKeyMaterial, getExpectedInstallationId: getInstallationId, ownerKeys, logger });
+  // 3.7.3.3.4: ربط الترخيص بالتخزين الدائم المحمي. الخزنة تبقى مرجع السلامة؛ كل كتابة/قراءة تُزامَن مع التخزين الجديد دون أن يكسره فشله.
+  const { vault, storage: licenseStorage } = createStorageBackedVault({
+    vault: rawVault, getInstallationId, now, logger, ...resolveLicenseStore({ opts, platform, programDataDir, userDataDir, execFileSync, logger }),
+  });
   const activation = createActivationManager({
     store: vault, getInstallationId, validateActivation: trialValidator, logger, now,
     buildRecord: P.createRecordBuilder({ appVersion }),
@@ -101,7 +122,7 @@ function createLicenseService(opts = {}) {
   // 3.7.2.5: واجهتان آمنتان لدورة التشغيل (لا ترميان استثناءً). flush = حفظ عند الإغلاق، peek = قراءة فقط عند الإقلاع.
   const flushClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.flush(); } catch { return { ok: false, code: 'CLOCK_FLUSH_FAILED' }; } };
   const peekClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.peek(); } catch { return { ok: false, code: 'CLOCK_PEEK_FAILED' }; } };
-  return { audit, identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock };
+  return { audit, identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };
