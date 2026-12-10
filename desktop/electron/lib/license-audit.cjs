@@ -66,7 +66,17 @@ function attachAudit({ userDataDir, programDataDir, getKeyMaterial, getInstallat
   }
   const entries = () => ledger.entries().map(({ prev, hash, vaultRev, ...e }) => e);
   const exportText = () => JSON.stringify({ exportedAt: new Date().toISOString(), entries: entries() }, null, 2);
-  return { reject, entries, exportText, watchImporter, watchVerify };
+  // بعد إعادة ربط موقَّعة: السجل القديم لا يُقرأ بالمعرّف الجديد، فيُنسخ ثم تبدأ سلسلة جديدة
+  function rotate(dir) {
+    try { ledger.inspect(); return; } catch { /* يُدوَّر */ }
+    try {
+      const fs = require('node:fs');
+      fs.mkdirSync(dir, { recursive: true });
+      dirs.forEach((d, i) => { const f = path.join(d, 'license.audit'); if (fs.existsSync(f)) fs.copyFileSync(f, path.join(dir, `license-${i}.audit`)); });
+      ledger.reset({ kind: 'RECOVERY', licenseId: null, installationId: getInstallationId() });
+    } catch (e) { try { logger && logger.error && logger.error('license-audit: ' + (e.code || 'ROTATE_FAILED')); } catch { /* لا شيء */ } }
+  }
+  return { rotate, reject, entries, exportText, watchImporter, watchVerify };
 }
 
 module.exports = { attachAudit };

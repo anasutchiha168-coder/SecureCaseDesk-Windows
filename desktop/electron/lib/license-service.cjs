@@ -28,6 +28,8 @@ const { createActivationGuard } = require('./license-activation-guard.cjs'); // 
 const { createStoreRestore } = require('./license-store-restore.cjs'); // الخطوة 2.1 (قرار الخطوة 1)
 const { createProofStore, DIR_NAME: PROOF_DIR } = require('./license-proof.cjs'); // الخطوة 2.1 (الإثبات الموقَّع)
 
+const { createHistory } = require('./license-history.cjs'); // 3.7.3.4.5
+
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const OWNER_MIN = 2;
 const OWNER_MAX = 120;
@@ -100,7 +102,19 @@ function createLicenseService(opts = {}) {
   });
   // 3.7.3.4.2: سجل ربط الترخيص بمعرّف التثبيت. يُكتب بعد نجاح الخزنة فقط؛ فشله يُسجَّل ولا يغيّر نتيجة التفعيل/التجديد/الاسترداد ولا يمسّ الخزنة.
   const bindingSlots = opts.bindingSlots || createDefaultBindingSlots({ userDataDir, programDataDir, secure, execFileSync, platform });
-  const binding = createBindingStore({ ...bindingSlots, getKeyMaterial, getInstallationId, now, logger });
+  const rawBinding = createBindingStore({ ...bindingSlots, getKeyMaterial, getInstallationId, now, logger });
+  const history = createHistory({ dirs: [userDataDir, programDataDir].filter(Boolean), getMachineGuid, getInstallationId, logger, now });
+  const binding = {
+    ...rawBinding,
+    bind(record, o) {
+      try {
+        const out = rawBinding.bind(record, o);
+        if (out.outcome !== 'UNCHANGED') history.add('BIND', { licenseId: record.licenseId, reason: (o && o.reason) || null });
+        return out;
+      } catch (e) { history.add('REJECT', { licenseId: record && record.licenseId, reason: e.code || 'BIND_FAILED' }); throw e; }
+    },
+    reset(record) { rawBinding.reset(record); history.add('REBIND', { licenseId: record.licenseId, reason: 'owner-signed' }); },
+  };
   const safeBind = (record, reason) => {
     try { if (record) binding.bind(record, { reason }); } catch (e) { try { logger && logger.warn && logger.warn(`license-binding: ${(e && e.code) || 'ERROR'} (${reason})`); } catch { /* لا يكسر التدفق */ } }
   };
@@ -121,6 +135,7 @@ function createLicenseService(opts = {}) {
     if (storeHasLicense()) {
       if (!storeRefusal) {
         const a = storeRestore.attempt();
+        history.add(a.ok ? 'ACCEPT' : 'REJECT', { licenseId: a.ok ? a.record.licenseId : null, reason: a.ok ? 'STORE_RESTORE' : a.code });
         if (a.ok) {
           try {
             if (bridgedVault.createExclusive(a.record, { ownerSig: a.ownerSig })) safeBind(a.record, 'store-restore');
@@ -161,6 +176,7 @@ function createLicenseService(opts = {}) {
         for (const s of ledgerSlots.records) { const t = s.read(); if (t) fs.writeFileSync(path.join(dir, s.name + '.txt'), t, 'utf8'); }
         ledger.reset({ kind: 'RECOVERY', licenseId: out.record.licenseId, newUntil: out.record.validUntil });
       }
+      audit.rotate(path.join(userDataDir, 'license-quarantine', 'audit-' + Number(now())));
       if (clock) { const p = clock.peek(); if (!p.ok && p.code === 'CLOCK_MARK_TAMPERED') clock.reset(Math.max(Number(now()), issued)); }
       return out;
     },
@@ -171,7 +187,17 @@ function createLicenseService(opts = {}) {
     store: vault, getInstallationId, validateActivation: trialValidator, logger, now,
     buildRecord: P.createRecordBuilder({ appVersion }),
   });
-  const restore = createRestoreManager({ store: vault, getInstallationId, dir: userDataDir, ownerKeys, getKeyMaterial, logger, now });
+  const restoreBase = createRestoreManager({ store: vault, getInstallationId, dir: userDataDir, ownerKeys, getKeyMaterial, logger, now });
+  const restore = {
+    ...restoreBase,
+    applyRecoveryPackage(text) {
+      try {
+        const out = restoreBase.applyRecoveryPackage(text);
+        history.add('ACCEPT', { licenseId: out.state.record && out.state.record.licenseId, reason: 'RECOVERY' });
+        return out;
+      } catch (e) { history.add('REJECT', { reason: e.code || 'RECOVERY_FAILED' }); throw e; }
+    },
+  };
   const baseClock = slots.clock ? require('./license-clock.cjs').createClockGuard({ slots: slots.clock, getKeyMaterial, now }) : null;
   // 3.6.9: لا نعتمد على ساعة الجهاز وحدها؛ وقت آخر تجديد في الدفتر حدّ أدنى حتى لو حُذفت علامات الساعة
   const lastRenewalAt = () => { try { const e = ledger.last(); return e ? Date.parse(e.at) || 0 : 0; } catch { return 0; } };
@@ -180,7 +206,11 @@ function createLicenseService(opts = {}) {
     appVersion, // 3.6.7
     clock,
     restore, activation, logger, now, timers: opts.timers, onChange: opts.onChange,
-    bindingCheck: (record) => bindingVerifier.verify({ record }), // 3.7.3.4.3
+    bindingCheck: (record) => { // 3.7.3.4.3 + 3.7.3.4.5
+      const v = bindingVerifier.verify({ record });
+      history.add(v.ok ? 'ACCEPT' : 'REJECT', { licenseId: record.licenseId, reason: v.status });
+      return v;
+    },
     getDisplayCode: () => identity.resolve().displayCode,
   });
   // 3.5: تحقق فقط (لا يكتب ولا يطبّق). الاستيراد والتجديد = 3.6.
@@ -199,7 +229,7 @@ function createLicenseService(opts = {}) {
   // 3.7.2.5: واجهتان آمنتان لدورة التشغيل (لا ترميان استثناءً). flush = حفظ عند الإغلاق، peek = قراءة فقط عند الإقلاع.
   const flushClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.flush(); } catch { return { ok: false, code: 'CLOCK_FLUSH_FAILED' }; } };
   const peekClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.peek(); } catch { return { ok: false, code: 'CLOCK_PEEK_FAILED' }; } };
-  return { audit, identity, vault, binding, bindingVerifier, activationGuard, storeRestore, storeRestoreRefusal: () => storeRefusal, proofs, verifyBinding: (o) => bindingVerifier.verify(o), activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
+  return { history, audit, identity, vault, binding, bindingVerifier, activationGuard, storeRestore, storeRestoreRefusal: () => storeRefusal, proofs, verifyBinding: (o) => bindingVerifier.verify(o), activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };
