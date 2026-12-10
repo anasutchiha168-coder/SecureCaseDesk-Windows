@@ -83,7 +83,7 @@
         return window.scd.invoke('scd:license:renewal-verify').then(function (v) {
           if (v && v.outcome === 'VERIFIED') {
             res.className = 'ok';
-            res.textContent = 'الترخيص صحيح ومطابق لهذا الجهاز (' + r.file.fileName + ') وينتهي في ' + fmt(v.license.validUntil) + '. لم يُطبَّق بعد ولم يتغيّر الترخيص الحالي.';
+            res.textContent = 'الترخيص صحيح ومطابق لهذا الجهاز (' + r.file.fileName + ') ومدته ' + v.license.durationDays + ' يوماً (من ' + fmt(v.license.validFrom) + ') وينتهي في ' + fmt(v.license.validUntil) + '. لم يُطبَّق بعد ولم يتغيّر الترخيص الحالي.';
           } else {
             res.className = 'error';
             res.textContent = 'رُفض ملف الترخيص: ' + (v && v.message ? v.message : 'سبب غير معروف');

@@ -17,6 +17,8 @@ const { createRestoreManager } = require('./license-restore.cjs');
 const { loadPublicKeys } = require('./license-owner-signature.cjs');
 const { createLicenseGate } = require('./license-gate.cjs');
 const { verifyLicenseFile } = require('./license-verifier.cjs'); // الجزء 3.5
+const { createLedger } = require('./license-ledger.cjs'); // الجزء 3.6.4
+const { createRenewalManager } = require('./license-renewal.cjs'); // الجزء 3.6.4
 
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const OWNER_MIN = 2;
@@ -83,7 +85,13 @@ function createLicenseService(opts = {}) {
   const verifyLicense = (text, extra = {}) => verifyLicenseFile(text, {
     keys: ownerKeys(), installationId: getInstallationId(), appVersion, nowMs: Number(now()), lastTrustedMs: extra.lastTrustedMs,
   });
-  return { identity, vault, activation, restore, gate, programDataDir, verifyLicense };
+  // 3.6.4: دفتر التجديدات + مدير التطبيق. عند غياب slots.ledger (اختبارات/تهيئة بسيطة) يُستعمل ملف في userData.
+  const ledgerSlots = slots.ledger || { records: [V.fileSlot(path.join(userDataDir, 'license.ledger'), 'ledger-userdata')], markers: [V.fileSlot(path.join(userDataDir, 'ledger.mark'), 'ledger-markfile')] };
+  const ledger = createLedger({ records: ledgerSlots.records, markers: ledgerSlots.markers, getKeyMaterial, logger, now });
+  const renewal = createRenewalManager({
+    vault, ledger, verify: (text) => verifyLicense(text), records: slots.records, backupDir: path.join(userDataDir, 'license-backups'), clock, logger, now,
+  });
+  return { identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };

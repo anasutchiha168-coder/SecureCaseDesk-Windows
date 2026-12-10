@@ -2,7 +2,7 @@
 // الأوامر:
 //   node scripts/license-issue.mjs issue --key "C:\Users\<أنت>\SCD-owner-private.pem" --installation-id scd1-... \
 //        [--days 30] [--version 2.2.6] [--owner "Anas oblai"] [--customer "وصف العميل (للدفتر فقط)"] \
-//        [--license-id ID] [--registry <دفتر.jsonl>] [--issued-at 2026-12-10T08:00:00.000Z] --out "C:\Users\<أنت>\licenses\ترخيص.scdlic.json"
+//        [--license-id ID] [--registry <دفتر.jsonl>] [--valid-from 2026-12-10T08:00:00.000Z  (بداية الصلاحية؛ مرادف --issued-at؛ النهاية = البداية + days×24h تلقائياً)] --out "C:\Users\<أنت>\licenses\ترخيص.scdlic.json"
 //   node scripts/license-issue.mjs verify --file ترخيص.scdlic.json
 //   node scripts/license-issue.mjs list [--registry <دفتر.jsonl>] [--installation-id scd1-...]
 // المفتاح الخاص والملف الناتج والدفتر يجب أن تكون كلها خارج مجلد المشروع. الدفتر الافتراضي بجوار المفتاح الخاص.
@@ -46,7 +46,7 @@ if (cmd === 'issue') {
     prior = reg.forInstallation(id).length;
     issued = L.issueLicense({
       privateKeyPem: pem, keys: loadKeys(), installationId: id, days, version: opt('version') || pkgVersion,
-      ownerName: opt('owner'), licenseId, issuedAt: opt('issued-at'),
+      ownerName: opt('owner'), licenseId, issuedAt: opt('issued-at'), validFrom: opt('valid-from'),
     });
     if (reg.has(issued.record.licenseId)) die('تصادم نادر في معرّف الترخيص؛ أعد المحاولة');
   } catch (e) { die(fmt(e)); }

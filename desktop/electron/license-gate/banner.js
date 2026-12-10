@@ -8,7 +8,7 @@
   var POLL_MS = 60000, STORE = 'scd_license_notice_v1', Z = 2147483000;
   var COLORS = { ok: ['#0d0d0f', '#c9a24a'], info: ['#3a2f0b', '#e0b84c'], warn: ['#55280a', '#ff9f43'], urgent: ['#5c1111', '#ff6b6b'], expired: ['#5c1111', '#ff6b6b'] };
   var FONT = 'Cairo, "Segoe UI", Tahoma, Arial, sans-serif';
-  var renewMsg = '';
+  var renewMsg = '', renewReady = false;
   var st = null, note = null, open = false, hiddenLevel = null, root = null, modal = null;
 
   function mk(tag, css, text) {
@@ -60,17 +60,34 @@
         rn.disabled = true;
         Promise.resolve(bridge.invoke('scd:license:renewal-select'))
           .then(function (r) {
-            if (!r || r.outcome !== 'SELECTED') { renewMsg = 'أُلغي الاختيار.'; return; }
+            if (!r || r.outcome !== 'SELECTED') { renewReady = false; renewMsg = 'أُلغي الاختيار.'; return; }
             return Promise.resolve(bridge.invoke('scd:license:renewal-verify')).then(function (v) {
+              renewReady = !!(v && v.outcome === 'VERIFIED');
               renewMsg = v && v.outcome === 'VERIFIED'
-                ? 'الترخيص الجديد صحيح ومطابق لهذا الجهاز وينتهي في ' + N.formatDate(v.license.validUntil) + '. لم يُطبَّق بعد ولم يتغيّر ترخيصك الحالي.'
+                ? 'الترخيص الجديد صحيح ومطابق لهذا الجهاز ومدته ' + v.license.durationDays + ' يوماً وينتهي في ' + N.formatDate(v.license.validUntil) + '. لم يُطبَّق بعد ولم يتغيّر ترخيصك الحالي.'
                 : 'رُفض ملف الترخيص: ' + String((v && v.message) || 'سبب غير معروف');
             });
           })
-          .catch(function (e) { renewMsg = String((e && e.message) || 'فشل').replace(/^\[[A-Z_]+\]\s*/, ''); })
+          .catch(function (e) { renewReady = false; renewMsg = String((e && e.message) || 'فشل').replace(/^\[[A-Z_]+\]\s*/, ''); })
           .then(function () { rn.disabled = false; rr.textContent = renewMsg; });
       });
       p.appendChild(rn);
+      // 3.6.4: زر «تطبيق التجديد» يظهر فقط بعد تحقق ناجح؛ المدة تُضاف إلى تاريخ الانتهاء الحالي.
+      if (renewReady) {
+        var ap = mk('button', { marginTop: '10px', background: 'transparent', color: c[1], border: '1px solid ' + c[1], borderRadius: '8px', padding: '5px 14px', cursor: 'pointer', fontFamily: FONT, fontWeight: '700' }, 'تطبيق التجديد');
+        ap.addEventListener('click', function () {
+          ap.disabled = true;
+          Promise.resolve(bridge.invoke('scd:license:renewal-apply'))
+            .then(function (r) {
+              renewMsg = r && r.outcome === 'APPLIED'
+                ? 'تم التجديد: أُضيف ' + r.renewal.addedDays + ' يوماً إلى ترخيصك، وينتهي الآن في ' + N.formatDate(r.renewal.newUntil) + '.'
+                : 'تعذّر التجديد: ' + String((r && r.message) || 'سبب غير معروف');
+            })
+            .catch(function (e) { renewMsg = String((e && e.message) || 'فشل').replace(/^\[[A-Z_]+\]\s*/, ''); })
+            .then(function () { renewReady = false; refresh(); });
+        });
+        p.appendChild(ap);
+      }
       p.appendChild(rr);
       var hide = mk('button', { marginTop: '10px', background: 'transparent', color: '#f2f2f2', border: '1px solid #26262b', borderRadius: '8px', padding: '5px 14px', cursor: 'pointer', fontFamily: FONT }, 'إخفاء');
       hide.addEventListener('click', function () { open = false; hiddenLevel = note.level; render(); });

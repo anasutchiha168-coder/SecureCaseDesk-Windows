@@ -296,6 +296,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
           gate: licenseGate, restore: licenseSvc ? licenseSvc.restore : null,
           importer: createLicenseImporter({ logger }),
           verify: licenseSvc ? licenseSvc.verifyLicense : null,
+          renewal: licenseSvc ? licenseSvc.renewal : null,
           exporter: createDataExporter({
             documentsDir: files.documentRoot, userDataDir: app.getPath('userData'), appVersion: app.getVersion(), logger,
             closeDb: () => { if (dbService) dbService.closeAll(); },

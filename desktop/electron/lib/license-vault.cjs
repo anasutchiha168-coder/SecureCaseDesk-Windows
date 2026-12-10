@@ -85,7 +85,13 @@ function createDefaultSlots({ userDataDir, programDataDir, installDir, secure, e
     secureSlot(secure), registrySlot(execFileSync, REG_MARK_VALUE, 'registry', platform)];
   const clock = [fileSlot(path.join(programDataDir || userDataDir, 'clock.mark'), 'clockfile', fsImpl),
     secureSlot(secure, 'scd_license_clock', 'clocksecure'), registrySlot(execFileSync, 'ClockMark', 'clockreg', platform)];
-  return { records, markers, clock };
+  // 3.6.4: دفتر التجديدات (نسختان + ثلاث مراسٍ) بأسماء محجوزة لا تصل إليها الواجهة (scd_license*).
+  const ledger = {
+    records: licDirs.map((d, i) => fileSlot(path.join(d, 'license.ledger'), i === 0 && programDataDir ? 'ledger-programdata' : 'ledger-userdata', fsImpl)),
+    markers: [fileSlot(path.join(programDataDir || userDataDir, 'ledger.mark'), 'ledger-markfile', fsImpl),
+      secureSlot(secure, 'scd_license_ledger', 'ledger-secure'), registrySlot(execFileSync, 'LedgerMark', 'ledger-registry', platform)],
+  };
+  return { records, markers, clock, ledger };
 }
 
 function createVaultStore(opts = {}) {

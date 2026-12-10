@@ -63,6 +63,27 @@ function registerLicense(add, ctx) {
     }
   });
 
+  // 3.6.4: تطبيق التجديد المبكر على الترخيص الساري. بلا حمولة؛ يتطلب ملفاً مختاراً ومتحققاً منه، ويعيد التحقق الكامل وقت التطبيق.
+  // الرفض يُرجَع نتيجةً (REJECTED) مع السبب ولا يغيّر الترخيص. الدفتر المحمي يمنع تكرار الملف نفسه.
+  add('scd:license:renewal-apply', none, () => {
+    if (!L.importer || !L.renewal) throw new ScdError('RENEWAL_UNAVAILABLE', 'خدمة تجديد الترخيص غير متاحة على هذا الجهاز.');
+    const pend = L.importer.getPending();
+    if (!pend) throw new ScdError('RENEWAL_NO_FILE', 'اختر ملف الترخيص الجديد أولاً.');
+    const ver = L.importer.getVerified();
+    if (!ver || ver.sha256 !== pend.summary.sha256) throw new ScdError('RENEWAL_NOT_VERIFIED', 'تحقق من ملف الترخيص أولاً قبل تطبيقه.');
+    try {
+      const out = L.renewal.apply(pend.text, { fileSha256: pend.summary.sha256 });
+      L.importer.clear();
+      L.gate.refresh();
+      return { outcome: 'APPLIED', renewal: out, status: L.gate.status() };
+    } catch (e) {
+      if (!(e instanceof ScdError)) throw e;
+      L.importer.clear();
+      L.gate.refresh();
+      return { outcome: 'REJECTED', code: e.code, message: e.message, status: L.gate.status() };
+    }
+  });
+
   add('scd:license:activate', (p) => {
     const o = object(p); exact(o, ['ownerName', 'confirmed']);
     if (o.confirmed !== true) throw bad('يجب تأكيد التفعيل صراحةً');

@@ -224,7 +224,7 @@ test('القنوات: كل قناة غير مفتوحة صراحةً محروس�
   const svc = machine().boot();
   const open = Object.keys(CHANNELS).filter((ch) => code(() => svc.gate.guardChannel(ch)) === null).sort();
   assert.deepEqual(open, [...G.OPEN_CHANNELS, ...G.DATA_PROTECTION_CHANNELS,
-    'scd:license:activate', 'scd:license:export-backup', 'scd:license:recovery-apply', 'scd:license:recovery-request', 'scd:license:renewal-select', 'scd:license:renewal-verify', 'scd:license:status'].sort());
+    'scd:license:activate', 'scd:license:export-backup', 'scd:license:recovery-apply', 'scd:license:recovery-request', 'scd:license:renewal-apply', 'scd:license:renewal-select', 'scd:license:renewal-verify', 'scd:license:status'].sort());
   assert.equal(code(() => svc.gate.guardChannel('scd:db:new-future-channel')), 'LICENSE_REQUIRED', 'أي قناة مستقبلية محروسة افتراضياً');
 });
 

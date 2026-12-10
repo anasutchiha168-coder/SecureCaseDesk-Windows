@@ -24,6 +24,7 @@ const CHANNELS = Object.freeze({
   'scd:license:export-backup': 3, // 3.3
   'scd:license:renewal-select': 3, // 3.6.1: اختيار ملف ترخيص جديد (قراءة وفحص بنية فقط)
   'scd:license:renewal-verify': 3, // 3.6.2: التحقق من الملف المختار (توقيع/تثبيت/تواريخ/إصدار) دون تطبيق
+  'scd:license:renewal-apply': 3, // 3.6.4: تطبيق التجديد المبكر (يعيد التحقق الكامل؛ بلا حمولة)
 });
 
 // أحداث main → renderer المسموحة (للاشتراك عبر scd.on).

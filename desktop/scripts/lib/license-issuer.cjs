@@ -68,7 +68,10 @@ function issueLicense(opts = {}) {
   if (typeof ownerName !== 'string' || ownerName.length < 1 || ownerName.length > 200 || CONTROL_RE.test(ownerName)) throw err('ISSUE_INPUT_INVALID', 'اسم مالك الترخيص غير صالح');
   const licenseId = opts.licenseId === undefined ? newLicenseId(now()) : opts.licenseId;
   if (typeof licenseId !== 'string' || !LICENSE_ID_RE.test(licenseId)) throw err('ISSUE_INPUT_INVALID', 'معرّف الترخيص غير صالح');
-  const issuedAt = opts.issuedAt === undefined ? new Date(Number(now())).toISOString() : opts.issuedAt;
+  // 3.6.3: تاريخ بداية الصلاحية صراحةً (validFrom) أو مرادفه issuedAt؛ لا يجوز تحديدهما بقيمتين مختلفتين.
+  if (opts.validFrom !== undefined && opts.issuedAt !== undefined && opts.validFrom !== opts.issuedAt) throw err('ISSUE_INPUT_INVALID', 'حدّد تاريخ البداية مرة واحدة (validFrom أو issuedAt) وليس بقيمتين مختلفتين');
+  const startArg = opts.validFrom !== undefined ? opts.validFrom : opts.issuedAt;
+  const issuedAt = startArg === undefined ? new Date(Number(now())).toISOString() : startArg;
 
   const kid = resolveKid(privateKeyPem, keys);
   let record; let recordText;
