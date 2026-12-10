@@ -13,7 +13,7 @@
   };
   var clean = function (m) { return String(m || '').replace(/^\[[A-Z_]+\]\s*/, ''); };
   function showError(e) { var el = $('error'); el.textContent = e ? clean(e.message || e) : ''; el.hidden = !e; }
-  function busy(on) { ['btnActivate', 'btnRequest', 'btnApply', 'btnRetry', 'btnExport', 'btnRenewal'].forEach(function (id) { $(id).disabled = on; }); }
+  function busy(on) { ['btnActivate', 'btnRequest', 'btnApply', 'btnRetry', 'btnExport', 'btnRenewal', 'btnRenewalApply'].forEach(function (id) { $(id).disabled = on; }); }
 
   function render(s) {
     $('title').textContent = TITLES[s.reason] || TITLES.STORE_ERROR;
@@ -25,6 +25,7 @@
     var n = window.SCDNotice ? window.SCDNotice.compute(s) : null;
     $('remaining').textContent = n && n.level !== 'none' ? n.remaining : '—';
     $('renewal').hidden = s.reason !== 'EXPIRED';
+    if (s.reason !== 'EXPIRED') $('btnRenewalApply').hidden = true; // 3.6.5
     $('export').hidden = !s.canExportData;
     $('info').hidden = false;
     $('activate').hidden = !s.canActivate;
@@ -73,17 +74,32 @@
       .catch(showError)
       .then(function () { busy(false); });
   });
-  // 3.6.1: اختيار ملف الترخيص الجديد وفحص بنيته فقط؛ لا يتغيّر الترخيص الحالي.
+  // 3.6.1: اختيار ملف الترخيص الجديد وفحص بنيته؛ 3.6.2: التحقق؛ 3.6.5: معاينة ثم «تطبيق التجديد» بعد الانتهاء.
+  // لا يتغيّر الترخيص الحالي إلا بضغط زر التطبيق، والعملية الرئيسية تعيد التحقق الكامل وقت التطبيق.
+  function renewalApplyVisible(on) { var b = $('btnRenewalApply'); b.hidden = !on; }
   $('btnRenewal').addEventListener('click', function () {
-    showError(null); busy(true);
+    showError(null); busy(true); renewalApplyVisible(false);
     var res = $('renewalResult'); res.hidden = true;
     window.scd.invoke('scd:license:renewal-select')
       .then(function (r) {
         if (!r || r.outcome !== 'SELECTED') return;
         return window.scd.invoke('scd:license:renewal-verify').then(function (v) {
           if (v && v.outcome === 'VERIFIED') {
-            res.className = 'ok';
-            res.textContent = 'الترخيص صحيح ومطابق لهذا الجهاز (' + r.file.fileName + ') ومدته ' + v.license.durationDays + ' يوماً (من ' + fmt(v.license.validFrom) + ') وينتهي في ' + fmt(v.license.validUntil) + '. لم يُطبَّق بعد ولم يتغيّر الترخيص الحالي.';
+            var head = 'الترخيص صحيح ومطابق لهذا الجهاز (' + r.file.fileName + ') ومدته ' + v.license.durationDays + ' يوماً (من ' + fmt(v.license.validFrom) + ') وينتهي في ' + fmt(v.license.validUntil) + '.';
+            if (v.preview) {
+              res.className = 'ok';
+              res.textContent = head + ' عند التطبيق تبدأ المدة من لحظة التجديد وينتهي الترخيص في ' + fmt(v.preview.newUntil)
+                + (v.preview.lapsedDays > 0 ? ' (الأيام ' + v.preview.lapsedDays + ' بين الانتهاء والتجديد لا تُحتسب)' : '')
+                + '. لم يُطبَّق بعد؛ اضغط «تطبيق التجديد» لإعادة تشغيل البرنامج.';
+              renewalApplyVisible(true);
+            } else if (v.previewNote) {
+              res.className = 'error';
+              res.textContent = head + ' لكن لا يمكن تطبيقه: ' + clean(v.previewNote.message);
+            } else {
+              res.className = 'ok';
+              res.textContent = head + ' لم يُطبَّق بعد ولم يتغيّر الترخيص الحالي.';
+              renewalApplyVisible(true);
+            }
           } else {
             res.className = 'error';
             res.textContent = 'رُفض ملف الترخيص: ' + (v && v.message ? v.message : 'سبب غير معروف');
@@ -92,6 +108,26 @@
         });
       })
       .catch(showError)
+      .then(function () { busy(false); });
+  });
+  // 3.6.5: تطبيق التجديد بعد انتهاء الصلاحية. عند النجاح تنتقل العملية الرئيسية إلى البرنامج تلقائياً، وكل البيانات كما هي.
+  $('btnRenewalApply').addEventListener('click', function () {
+    showError(null); busy(true);
+    var res = $('renewalResult');
+    window.scd.invoke('scd:license:renewal-apply')
+      .then(function (r) {
+        renewalApplyVisible(false);
+        if (r && r.outcome === 'APPLIED') {
+          res.className = 'ok';
+          res.textContent = 'تم تجديد الترخيص: ' + r.renewal.addedDays + ' يوماً، وينتهي الآن في ' + fmt(r.renewal.newUntil) + '. بياناتك ومرفقاتك وسجلاتك كما هي. جارٍ فتح البرنامج…';
+        } else {
+          res.className = 'error';
+          res.textContent = 'تعذّر التجديد: ' + clean((r && r.message) || 'سبب غير معروف') + ' — لم يتغيّر الترخيص الحالي.';
+        }
+        res.hidden = false;
+        if (r && r.status) render(r.status);
+      })
+      .catch(function (e) { renewalApplyVisible(false); showError(e); })
       .then(function () { busy(false); });
   });
   $('btnRetry').addEventListener('click', load);

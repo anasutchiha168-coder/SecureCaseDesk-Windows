@@ -120,12 +120,12 @@ test('أي ترخيص مرفوض (مزوَّر/معدَّل/تثبيت آخر/إ
   assert.ok(!fs.existsSync(m.backupDir) || fs.readdirSync(m.backupDir).length === 0, 'لا نسخة احتياطية لتجديد مرفوض');
 });
 
-test('الترخيص المنتهي: لا يُطبَّق هنا (مسار المنتهي منفصل) ولا يتغيّر شيء', async () => {
+test('الترخيص المنتهي: يُحال إلى مسار 3.6.5 (AFTER_EXPIRY) وليس إلى التجديد المبكر', async () => {
   const m = machine(); await activate(m); m.setNow(T0 + 45 * DAY); m.svc.gate.refresh();
   assert.equal(m.svc.gate.status().reason, 'EXPIRED'); const before = bytes(m);
   const r = await ui(m, nowIssue(m, T0 + 45 * DAY).text).all();
-  assert.equal(r.outcome, 'REJECTED'); assert.equal(r.code, 'RENEWAL_EXPIRED');
-  assert.deepEqual(bytes(m), before); assert.equal(m.svc.gate.status().reason, 'EXPIRED');
+  assert.equal(r.outcome, 'APPLIED'); assert.equal(r.renewal.mode, 'AFTER_EXPIRY'); assert.equal(r.renewal.policy, 'RESTART_FROM_RENEWAL');
+  assert.notDeepEqual(bytes(m), before); assert.equal(m.svc.gate.status().reason, 'OK');
 });
 
 test('لا تجديد قبل التفعيل الأول', async () => {

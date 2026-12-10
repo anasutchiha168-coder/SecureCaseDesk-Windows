@@ -51,8 +51,13 @@ function registerLicense(add, ctx) {
       const v = L.verify(pend.text);
       const r = v.record;
       L.importer.markVerified({ licenseId: r.licenseId, validUntil: r.validUntil });
+      // 3.6.5: معاينة نتيجة التطبيق (مبكر/بعد الانتهاء) دون أي كتابة. تعذّرها لا يُسقط التحقق بل يُعرض سببه للمستخدم.
+      let preview = null; let previewNote = null;
+      if (L.renewal && typeof L.renewal.preview === 'function') {
+        try { preview = L.renewal.preview(pend.text); } catch (pe) { if (!(pe instanceof ScdError)) throw pe; previewNote = { code: pe.code, message: pe.message }; }
+      }
       return {
-        outcome: 'VERIFIED', applied: false,
+        outcome: 'VERIFIED', applied: false, preview, previewNote,
         license: { licenseId: r.licenseId, ownerName: r.ownerName, validFrom: r.validFrom, validUntil: r.validUntil, durationDays: r.durationDays, allowedVersion: r.allowedVersion, remainingDays: v.remainingDays, kid: v.kid },
         status: L.gate.status(),
       };
