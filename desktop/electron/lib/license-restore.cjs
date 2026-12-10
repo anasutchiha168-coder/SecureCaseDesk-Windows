@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ScdError } = require('./errors.cjs');
+const sealedFile = require('./license-sealed-file.cjs'); // 3.7.1
 const rec = require('./license-record.cjs');
 const { ID_RE } = require('./installation-id.cjs');
 
@@ -92,16 +93,27 @@ function createRestoreManager(opts = {}) {
   const clearPending = () => { try { fsImpl.unlinkSync(file(F.pending)); } catch { /* لا شيء */ } };
 
   // آخر حالة سليمة معروفة (غير موثوقة): تُرفق بطلب الاسترداد لمساعدة المالك فقط؛ المرجع هو سجله الخاص.
+  // 3.7.1: لا تُكتب نصاً عادياً أبداً — AES-256-GCM بمفتاح مشتق من مادة الترخيص (ملح SCD-LICENSE-HINT-v1). تعذّر المفتاح = لا كتابة.
+  const HINT_SALT = 'SCD-LICENSE-HINT-v1';
+  const material = () => { try { return typeof getKeyMaterial === 'function' ? getKeyMaterial() : null; } catch { return null; } };
+  const hintFields = (h, id) => (h && typeof h === 'object' && h.installationId === id ? h : null);
   function saveHint(r) {
     try {
-      const h = { v: 1, trusted: false, installationId: r.installationId, licenseId: r.licenseId, activatedAt: r.activatedAt, validUntil: r.validUntil, durationDays: r.durationDays };
-      const text = JSON.stringify(h);
-      if (readText(file(F.hint)) !== text) writeAtomic(file(F.hint), text);
+      const m = material(); if (!m) return;
+      const text = JSON.stringify({ v: 1, trusted: false, installationId: r.installationId, licenseId: r.licenseId, activatedAt: r.activatedAt, validUntil: r.validUntil, durationDays: r.durationDays });
+      if (sealedFile.open(readText(file(F.hint)), m, HINT_SALT) === text) return; // لم يتغيّر
+      writeAtomic(file(F.hint), sealedFile.seal(text, m, HINT_SALT));
     } catch { /* مساعد فقط */ }
   }
   function readHint(id) {
     const t = readText(file(F.hint)); if (!t) return null;
-    try { const h = JSON.parse(t); return h && h.installationId === id ? h : null; } catch { return null; }
+    const m = material(); if (!m) return null;
+    const plain = sealedFile.open(t, m, HINT_SALT);
+    if (plain !== null) { try { return hintFields(JSON.parse(plain), id); } catch { return null; } }
+    // تلميح قديم (نص عادي من إصدار سابق): يُقرأ مرة ثم يُغلَّف فوراً. غير موثوق في كل الأحوال.
+    let legacy; try { legacy = hintFields(JSON.parse(t), id); } catch { return null; }
+    if (legacy) { try { writeAtomic(file(F.hint), sealedFile.seal(JSON.stringify(legacy), m, HINT_SALT)); } catch { /* يبقى القديم حتى أول إقلاع سليم */ } }
+    return legacy;
   }
 
   const frozen = (o) => Object.freeze(o);
@@ -169,7 +181,7 @@ function createRestoreManager(opts = {}) {
     if (record.installationId !== id) throw err('RECOVERY_RECORD_MISMATCH', 'السجل في الحزمة يخص تثبيتاً آخر');
     const out = store.recover(record, { ownerSig: pkg.recordSig || null, quarantine });
     clearPending();
-    audit('recovered', { rev: out.rev, previous: out.previous, activatedAt: record.activatedAt });
+    audit('recovered', { rev: out.rev, previous: out.previous }); // 3.7.1: لا تواريخ ترخيص في سجل نصي
     log('warn', `license-restore: administrative recovery applied (${out.previous})`);
     return frozen({ outcome: 'RECOVERED', previous: out.previous, state: restore() });
   }

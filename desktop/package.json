@@ -41,6 +41,8 @@
     "test:section9": "node --test \"tests/section9/*.test.mjs\"",
     "verify:section9": "node scripts/verify-backup.mjs && node scripts/check-shims.mjs && node scripts/check-rnweb-compat.mjs && node --test \"tests/electron/*.test.mjs\" && node --experimental-strip-types --test \"tests/web/*.test.mjs\" && node --test \"tests/section8/*.test.mjs\" \"tests/section9/*.test.mjs\" && npm run test:license",
     "test:license": "node --test \"tests/license/*.test.mjs\"",
+    "test:license-storage": "node --test \"tests/license/storage-3.7.1.test.mjs\"",
+    "scan:license-storage": "node scripts/license-storage-scan.mjs --project",
     "test:license-gate": "node --test \"tests/license/gate-3.2.7.test.mjs\"",
     "test:license-renewal": "node --test \"tests/license/renewal-3.6.4.test.mjs\" \"tests/license/renewal-3.6.5.test.mjs\"",
     "license:manager": "node scripts/license-manager.mjs"
