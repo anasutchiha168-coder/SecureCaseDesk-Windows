@@ -23,6 +23,7 @@ const IMMUTABLE = Object.freeze(['installationId', 'activatedAt']); // لا تت
 
 const LICENSE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+const { isSpec } = require('./license-versions.cjs');
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 
 const bad = (field, why) => new ScdError('RECORD_INVALID', `سجل التفعيل غير صالح: ${field} — ${why}`);
@@ -45,7 +46,7 @@ function validateRecord(o) {
   if (Date.parse(o.validUntil) <= Date.parse(o.validFrom)) throw bad('validUntil', 'يجب أن يلي validFrom');
   if (!Number.isInteger(o.durationDays) || o.durationDays < 1 || o.durationDays > MAX_DAYS) throw bad('durationDays', 'عدد أيام غير صالح');
   if (!Object.values(STATUS).includes(o.status)) throw bad('status', 'حالة غير معروفة');
-  if (typeof o.allowedVersion !== 'string' || !VERSION_RE.test(o.allowedVersion)) throw bad('allowedVersion', 'رقم إصدار غير صالح');
+  if (typeof o.allowedVersion !== 'string' || !isSpec(o.allowedVersion)) throw bad('allowedVersion', 'رقم إصدار غير صالح');
   return o;
 }
 

@@ -264,6 +264,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
           installDir: app.isPackaged ? path.dirname(app.getPath('exe')) : undefined,
         });
         licenseGate = licenseSvc.gate;
+        licenseSvc.verifyLicense = licenseSvc.audit.watchVerify(licenseSvc.verifyLicense); // 3.6.8
       } catch (e) {
         logger.error('license: تعذّرت تهيئة خدمة الترخيص (' + (e && e.code ? e.code : 'INIT') + ')');
         licenseGate = createLockedGate(e && e.code ? e.code : 'LICENSE_INIT_FAILED');
@@ -282,7 +283,15 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     app.on('will-quit', () => { files.purgeCache(); });
     installProtocol();
     lockDownSession();
-    installMenu({ dev: DEV });
+    installMenu({
+      dev: DEV,
+      onExportAudit: licenseSvc ? async () => { // 3.6.8: نسخة للقراءة؛ تعديلها لا يمسّ السجل المحمي
+        try {
+          const res = await dialog.showSaveDialog({ title: 'تصدير سجل التراخيص', defaultPath: 'scd-license-audit.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+          if (!res.canceled && res.filePath) require('node:fs').writeFileSync(res.filePath, licenseSvc.audit.exportText(), 'utf8');
+        } catch (e) { dialog.showErrorBox('سجل التراخيص', e && e.message ? e.message : 'تعذّر التصدير'); }
+      } : null,
+    });
     registerIpc({
       ipcMain,
       logger,
@@ -294,7 +303,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         files, printer, dialog, shell, db: dbService, secure, auth,
         license: licenseGate ? {
           gate: licenseGate, restore: licenseSvc ? licenseSvc.restore : null,
-          importer: createLicenseImporter({ logger }),
+          importer: licenseSvc ? licenseSvc.audit.watchImporter(createLicenseImporter({ logger })) : createLicenseImporter({ logger }),
           verify: licenseSvc ? licenseSvc.verifyLicense : null,
           renewal: licenseSvc ? licenseSvc.renewal : null,
           exporter: createDataExporter({

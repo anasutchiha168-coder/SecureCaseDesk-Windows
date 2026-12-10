@@ -13,6 +13,7 @@ const P = require('./license-period.cjs');
 const { ID_RE } = require('./installation-id.cjs');
 const { TOLERANCE } = require('./license-clock.cjs');
 
+const { isSpec, allows } = require('./license-versions.cjs');
 const FILE_KIND = 'SCD-LICENSE';
 const FILE_V = 1;
 const MAX_FILE_BYTES = 16 * 1024;
@@ -64,8 +65,10 @@ function verifyLicenseFile(text, ctx = {}) {
   P.verifyPeriod(record); // PERIOD_TAMPERED
   if (record.status !== R.STATUS.ACTIVE) throw err('LICENSE_NOT_ACTIVE', 'حالة الترخيص ليست فعّالة');
   if (record.installationId !== installationId) throw err('LICENSE_INSTALLATION_MISMATCH', 'الترخيص صادر لتثبيت آخر ولا يصلح لهذا الجهاز');
-  const cmp = compareVersions(appVersion, record.allowedVersion);
-  if ((policy === POLICY.MAX && cmp > 0) || (policy === POLICY.EXACT && cmp !== 0)) throw err('LICENSE_VERSION_NOT_ALLOWED', `إصدار البرنامج ${appVersion} غير مشمول بالترخيص (المسموح ${record.allowedVersion})`);
+  // 3.6.7: الصيغة المفردة x.y.z تبقى بسياسة versionPolicy؛ القوائم والنطاقات عبر allows
+  const single = parseVersion(record.allowedVersion);
+  const cmp = single ? compareVersions(appVersion, record.allowedVersion) : (allows(record.allowedVersion, appVersion) ? 0 : 1);
+  if ((!single && cmp !== 0) || (policy === POLICY.MAX && cmp > 0) || (policy === POLICY.EXACT && cmp !== 0)) throw err('LICENSE_VERSION_NOT_ALLOWED', `إصدار البرنامج ${appVersion} غير مشمول بالترخيص (المسموح ${record.allowedVersion})`);
   const last = ctx.lastTrustedMs;
   if (last !== undefined && last !== null && Number.isFinite(Number(last)) && now < Number(last) - TOLERANCE) throw err('LICENSE_CLOCK_ROLLBACK', 'ساعة الجهاز أقدم من آخر وقت موثوق — اضبط التاريخ والوقت');
   if (now < Date.parse(record.validFrom) - ISSUE_SKEW_MS) throw err('LICENSE_NOT_YET_VALID', 'الترخيص لم تبدأ صلاحيته بعد (راجع تاريخ الجهاز)');

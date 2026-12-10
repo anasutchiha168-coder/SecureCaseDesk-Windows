@@ -67,7 +67,7 @@ test('بقاء مرساة واحدة تكفي لاستعادة المعرّف ن
 
 test('تعديل مرساة واحدة (عبث) لا يغيّر المعرّف وتُرمَّم', () => {
   const an = trio(); const a = mk(an).resolve().installationId;
-  an[1].text = an[1].text.replace(/"id":"scd1-./, '"id":"scd1-f');
+  an[1].text = an[1].text.replace(/"id":"scd1-(.)/, (_, c) => '"id":"scd1-' + (c === 'f' ? 'e' : 'f'));
   const r = mk(an).resolve();
   assert.equal(r.installationId, a);
   assert.deepEqual([...r.repaired], ['file']);

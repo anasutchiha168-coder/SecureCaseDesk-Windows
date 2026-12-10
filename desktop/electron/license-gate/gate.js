@@ -4,7 +4,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var TITLES = {
-    NOT_ACTIVATED: 'التفعيل الأول', EXPIRED: 'انتهت صلاحية الترخيص', SUSPENDED: 'الترخيص موقوف', REVOKED: 'الترخيص ملغى',
+    NOT_ACTIVATED: 'التفعيل الأول', VERSION_NOT_ALLOWED: 'إصدار غير مصرح به', EXPIRED: 'انتهت صلاحية الترخيص', SUSPENDED: 'الترخيص موقوف', REVOKED: 'الترخيص ملغى',
     PERIOD_INVALID: 'بيانات الترخيص غير متسقة', RECOVERY_REQUIRED: 'يلزم استرداد إداري', STORE_ERROR: 'تعذّر التحقق من الترخيص', CLOCK_ROLLBACK: 'تاريخ الجهاز غير صحيح', OK: 'الترخيص صالح',
   };
   var fmt = function (iso) {
@@ -24,8 +24,9 @@
     $('validUntil').textContent = fmt(s.validUntil);
     var n = window.SCDNotice ? window.SCDNotice.compute(s) : null;
     $('remaining').textContent = n && n.level !== 'none' ? n.remaining : '—';
-    $('renewal').hidden = s.reason !== 'EXPIRED';
-    if (s.reason !== 'EXPIRED') $('btnRenewalApply').hidden = true; // 3.6.5
+    var renewable = s.reason === 'EXPIRED' || s.reason === 'VERSION_NOT_ALLOWED';
+    $('renewal').hidden = !renewable;
+    if (!renewable) $('btnRenewalApply').hidden = true; // 3.6.5
     $('export').hidden = !s.canExportData;
     $('info').hidden = false;
     $('activate').hidden = !s.canActivate;
@@ -88,7 +89,7 @@
             var head = 'الترخيص صحيح ومطابق لهذا الجهاز (' + r.file.fileName + ') ومدته ' + v.license.durationDays + ' يوماً (من ' + fmt(v.license.validFrom) + ') وينتهي في ' + fmt(v.license.validUntil) + '.';
             if (v.preview) {
               res.className = 'ok';
-              res.textContent = head + ' عند التطبيق تبدأ المدة من لحظة التجديد وينتهي الترخيص في ' + fmt(v.preview.newUntil)
+              res.textContent = head + (v.preview.mode === 'EARLY' ? ' عند التطبيق تُضاف المدة إلى المتبقي وينتهي الترخيص في ' : ' عند التطبيق تبدأ المدة من لحظة التجديد وينتهي الترخيص في ') + fmt(v.preview.newUntil)
                 + (v.preview.lapsedDays > 0 ? ' (الأيام ' + v.preview.lapsedDays + ' بين الانتهاء والتجديد لا تُحتسب)' : '')
                 + '. لم يُطبَّق بعد؛ اضغط «تطبيق التجديد» لإعادة تشغيل البرنامج.';
               renewalApplyVisible(true);

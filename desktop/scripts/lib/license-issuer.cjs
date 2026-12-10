@@ -20,6 +20,7 @@ const R = require('../../electron/lib/license-record.cjs');
 const P = require('../../electron/lib/license-period.cjs');
 const { ID_RE } = require('../../electron/lib/installation-id.cjs');
 
+const { isSpec } = require('../../electron/lib/license-versions.cjs');
 const ISSUER_NAME = 'Anas oblai';
 const FILE_KIND = 'SCD-LICENSE';
 const FILE_V = 1;
@@ -63,7 +64,7 @@ function issueLicense(opts = {}) {
   if (typeof installationId !== 'string' || !ID_RE.test(installationId)) throw err('ISSUE_INPUT_INVALID', 'معرّف التثبيت غير صالح (المتوقع scd1- + 32 خانة ست عشرية)');
   const days = opts.days === undefined ? DEFAULT_DAYS : opts.days;
   if (!Number.isInteger(days) || days < 1 || days > R.MAX_DAYS) throw err('ISSUE_INPUT_INVALID', `مدة الترخيص يجب أن تكون عدداً صحيحاً بين 1 و ${R.MAX_DAYS}`);
-  if (typeof opts.version !== 'string' || !VERSION_RE.test(opts.version)) throw err('ISSUE_INPUT_INVALID', 'رقم الإصدار المسموح غير صالح (x.y.z)');
+  if (typeof opts.version !== 'string' || !isSpec(opts.version)) throw err('ISSUE_INPUT_INVALID', 'الإصدارات المسموحة غير صالحة: x.y.z أو =x.y.z,=x.y.z أو x.y.z-x.y.z');
   const ownerName = cleanName(opts.ownerName === undefined ? ISSUER_NAME : opts.ownerName);
   if (typeof ownerName !== 'string' || ownerName.length < 1 || ownerName.length > 200 || CONTROL_RE.test(ownerName)) throw err('ISSUE_INPUT_INVALID', 'اسم مالك الترخيص غير صالح');
   const licenseId = opts.licenseId === undefined ? newLicenseId(now()) : opts.licenseId;

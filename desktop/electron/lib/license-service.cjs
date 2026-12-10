@@ -77,6 +77,7 @@ function createLicenseService(opts = {}) {
   const restore = createRestoreManager({ store: vault, getInstallationId, dir: userDataDir, ownerKeys, getKeyMaterial, logger, now });
   const clock = slots.clock ? require('./license-clock.cjs').createClockGuard({ slots: slots.clock, getKeyMaterial, now }) : null;
   const gate = createLicenseGate({
+    appVersion, // 3.6.7
     clock,
     restore, activation, logger, now, timers: opts.timers, onChange: opts.onChange,
     getDisplayCode: () => identity.resolve().displayCode,
@@ -91,7 +92,8 @@ function createLicenseService(opts = {}) {
   const renewal = createRenewalManager({
     vault, ledger, verify: (text) => verifyLicense(text), records: slots.records, backupDir: path.join(userDataDir, 'license-backups'), clock, logger, now,
   });
-  return { identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal };
+  const audit = require('./license-audit.cjs').attachAudit({ userDataDir, programDataDir, getKeyMaterial, getInstallationId, vault, gate, renewal, logger, now });
+  return { audit, identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };

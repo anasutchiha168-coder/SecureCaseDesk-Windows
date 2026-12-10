@@ -17,8 +17,8 @@ const err = (code, msg) => new ScdError(code, msg);
 const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const GENESIS = '0'.repeat(64);
 
-function entryHash(e) {
-  const o = {}; for (const k of ENTRY_FIELDS) o[k] = e[k];
+function entryHash(e, cols = ENTRY_FIELDS) {
+  const o = {}; for (const k of cols) o[k] = e[k];
   return sha(JSON.stringify(o));
 }
 
@@ -29,12 +29,16 @@ function createLedger(opts = {}) {
   if (!Array.isArray(markers) || !markers.length) throw err('INVALID_PAYLOAD', 'ledger markers مطلوبة');
   if (typeof getKeyMaterial !== 'function') throw err('INVALID_PAYLOAD', 'getKeyMaterial مطلوب');
   const log = (l, m) => { try { logger && logger[l] && logger[l](m); } catch { /* لا يكسر التدفق */ } };
+  // 3.6.8: الدفتر نفسه يخدم سجل التدقيق بحقول إضافية ومفتاح مستقل
+  const extra = opts.extraFields || [];
+  const cols = [...ENTRY_FIELDS, ...extra];
+  const salt = opts.salt || SALT; const maxFile = opts.maxFile || MAX_FILE;
   const avail = (s) => { try { return s.available(); } catch { return false; } };
 
   function key() {
     let m; try { m = getKeyMaterial(); } catch { m = null; }
     if (typeof m !== 'string' || m.length < 16) throw err('LEDGER_KEY_UNAVAILABLE', 'تعذّر اشتقاق مفتاح دفتر التجديدات');
-    return Buffer.from(crypto.hkdfSync('sha256', m, SALT, 'aes-256-gcm', 32));
+    return Buffer.from(crypto.hkdfSync('sha256', m, salt, 'aes-256-gcm', 32));
   }
   const aad = (rev) => Buffer.from(`SCD-LED|${VERSION}|${rev}`, 'utf8');
 
@@ -43,7 +47,7 @@ function createLedger(opts = {}) {
     let prev = GENESIS;
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
-      if (!e || typeof e !== 'object' || e.seq !== i + 1 || e.prev !== prev || typeof e.hash !== 'string' || entryHash(e) !== e.hash) return false;
+      if (!e || typeof e !== 'object' || e.seq !== i + 1 || e.prev !== prev || typeof e.hash !== 'string' || entryHash(e, cols) !== e.hash) return false;
       prev = e.hash;
     }
     return true;
@@ -56,7 +60,7 @@ function createLedger(opts = {}) {
     return { text: JSON.stringify({ v: VERSION, rev, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') }), hash: sha(plaintext) };
   }
   function unseal(text, k) {
-    if (typeof text !== 'string' || !text || text.length > MAX_FILE) return { ok: false };
+    if (typeof text !== 'string' || !text || text.length > maxFile) return { ok: false };
     let e; try { e = JSON.parse(text); } catch { return { ok: false }; }
     if (!e || e.v !== VERSION || !Number.isInteger(e.rev) || e.rev < 0 || ![e.iv, e.tag, e.ct].every((x) => typeof x === 'string' && B64.test(x))) return { ok: false };
     let plaintext;
@@ -110,7 +114,8 @@ function createLedger(opts = {}) {
     const e = { seq: cur.entries.length + 1, at: new Date(Number(now())).toISOString(), kind: fields.kind || 'RENEWAL', licenseId: fields.licenseId, fileSha256: fields.fileSha256 || null,
       previousUntil: fields.previousUntil || null, newUntil: fields.newUntil || null, addedDays: fields.addedDays === undefined ? null : fields.addedDays,
       totalDays: fields.totalDays === undefined ? null : fields.totalDays, vaultRev: fields.vaultRev === undefined ? null : fields.vaultRev, prev };
-    e.hash = entryHash(e);
+    for (const k of extra) e[k] = fields[k] ?? null;
+    e.hash = entryHash(e, cols);
     const k = key(); const sealed = seal([...cur.entries, e], cur.entries.length + 1, k);
     let n = 0;
     for (const s of records.filter(avail)) { try { s.write(sealed.text); n++; } catch { log('warn', 'license-ledger: تعذّرت الكتابة'); } }

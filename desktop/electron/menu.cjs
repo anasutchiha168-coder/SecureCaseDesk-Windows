@@ -2,7 +2,7 @@
 const { Menu } = require('electron');
 
 // قائمة مخفية تلقائياً (Alt لإظهارها). تُبقي اختصارات النسخ/اللصق والتكبير تعمل على Windows.
-function installMenu({ dev }) {
+function installMenu({ dev, onExportAudit }) {
   const template = [
     { label: 'تحرير', submenu: [
       { role: 'undo', label: 'تراجع' }, { role: 'redo', label: 'إعادة' }, { type: 'separator' },
@@ -14,6 +14,7 @@ function installMenu({ dev }) {
       { type: 'separator' }, { role: 'togglefullscreen', label: 'ملء الشاشة' },
       ...(dev ? [{ type: 'separator' }, { role: 'reload', label: 'إعادة تحميل' }, { role: 'toggleDevTools', label: 'أدوات المطوّر' }] : []),
     ] },
+    ...(onExportAudit ? [{ label: 'الترخيص', submenu: [{ label: 'تصدير سجل التراخيص…', click: onExportAudit }] }] : []),
     { label: 'نافذة', submenu: [{ role: 'minimize', label: 'تصغير النافذة' }, { role: 'close', label: 'إغلاق' }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

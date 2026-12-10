@@ -17,10 +17,12 @@ const REASON = Object.freeze({
   OK: 'OK', NOT_ACTIVATED: 'NOT_ACTIVATED', EXPIRED: 'EXPIRED', SUSPENDED: 'SUSPENDED', REVOKED: 'REVOKED',
   PERIOD_INVALID: 'PERIOD_INVALID', RECOVERY_REQUIRED: 'RECOVERY_REQUIRED', STORE_ERROR: 'STORE_ERROR',
   CLOCK_ROLLBACK: 'CLOCK_ROLLBACK',
+  VERSION_NOT_ALLOWED: 'VERSION_NOT_ALLOWED',
 });
 const MESSAGES = Object.freeze({
   CLOCK_ROLLBACK: 'تاريخ الجهاز أقدم من آخر استخدام للبرنامج. اضبط التاريخ والوقت ثم اضغط إعادة المحاولة. بياناتك محفوظة.',
   OK: 'الترخيص صالح.',
+  VERSION_NOT_ALLOWED: 'إصدار البرنامج هذا غير مشمول بالترخيص. بياناتك محفوظة؛ استورد ترخيصاً يشمل هذا الإصدار أو شغّل إصداراً مصرحاً به.',
   NOT_ACTIVATED: 'البرنامج غير مُفعَّل بعد. أكمل التفعيل الأول للدخول.',
   EXPIRED: 'انتهت صلاحية الترخيص. بياناتك محفوظة ولم تُحذف؛ تواصل مع مالك البرنامج للتجديد.',
   SUSPENDED: 'الترخيص موقوف. بياناتك محفوظة؛ تواصل مع مالك البرنامج.',
@@ -78,6 +80,8 @@ function createLicenseGate(opts = {}) {
     if (record.status === 'REVOKED') return deny(REASON.REVOKED, { record, period: p });
     if (record.status === 'SUSPENDED') return deny(REASON.SUSPENDED, { record, period: p });
     if (p.state !== periodApi.STATE.ACTIVE || record.status !== 'ACTIVE' || p.usable !== true) return deny(REASON.EXPIRED, { record, period: p });
+    // 3.6.7: رفض التشغيل بإصدار خارج الترخيص (الحقل موقَّع من المالك ومحفوظ في الخزنة)
+    if (opts.appVersion && !require('./license-versions.cjs').allows(record.allowedVersion, opts.appVersion)) return deny(REASON.VERSION_NOT_ALLOWED, { record, period: p });
     return Object.freeze({ allowed: true, reason: REASON.OK, until: Date.parse(p.validUntil), record, period: p, canActivate: false, canRequestRecovery: false, code: null, repaired: r.state === RS.RESTORED_REPAIRED });
   }
 
