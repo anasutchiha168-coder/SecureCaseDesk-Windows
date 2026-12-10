@@ -25,6 +25,8 @@ const { createMigrationStore, defaultStoreDir } = require('./license-migration.c
 const { createBindingStore, createDefaultBindingSlots } = require('./license-binding.cjs'); // الجزء 3.7.3.4.2
 const { createBindingVerifier } = require('./license-binding-verify.cjs'); // الجزء 3.7.3.4.3
 const { createActivationGuard } = require('./license-activation-guard.cjs'); // الجزء 3.7.3.4.4
+const { createStoreRestore } = require('./license-store-restore.cjs'); // الخطوة 2.1 (قرار الخطوة 1)
+const { createProofStore, DIR_NAME: PROOF_DIR } = require('./license-proof.cjs'); // الخطوة 2.1 (الإثبات الموقَّع)
 
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const OWNER_MIN = 2;
@@ -104,7 +106,35 @@ function createLicenseService(opts = {}) {
   };
   // 3.7.3.4.4: خزنة فارغة + أثر تفعيل سابق = «محذوفة» (LICENSE_DELETED) ← استرداد إداري فقط، لا تفعيل جديد ولا فترة مجانية جديدة. قراءة فقط؛ لا حذف.
   const activationGuard = createActivationGuard({ binding, ledger: { inspect: () => ledger.inspect() }, dirs: [userDataDir, programDataDir], now, logger });
-  const refuseOrphan = (r) => { if (r && r.state === 'NONE' && activationGuard.check().blocked) throw new ScdError('LICENSE_DELETED', 'بيانات الترخيص محذوفة مع بقاء أثر تفعيل سابق؛ لا يُمنح تفعيل جديد'); return r; };
+  // الخطوة 2.1: خزنة فارغة + ترخيص في التخزين الدائم ⇒ يُستعاد فقط إن اجتاز الشروط الأربعة (توقيع، صلاحية، معرّف تثبيت، سلامة)،
+  // وإلا LICENSE_DELETED ⇒ استرداد إداري. وجود التخزين الدائم وحده أثر تفعيل سابق يمنع أي تفعيل جديد. الرفض يبقى حتى إعادة الإقلاع.
+  const proofs = createProofStore({ dirs: [...(programDataDir ? [path.join(programDataDir, PROOF_DIR)] : []), path.join(userDataDir, PROOF_DIR)], logger });
+  const storeRestore = createStoreRestore({
+    storage: licenseStorage, getInstallationId, ownerKeys, appVersion, binding, proofs, now, logger,
+    ledger: { inspect: () => ledger.inspect(), last: () => ledger.last() },
+    clock: { peek: () => (clock ? clock.peek() : { ok: false, code: 'CLOCK_DISABLED' }) },
+  });
+  let storeRefusal = null;
+  const storeHasLicense = () => { if (!licenseStorage || licenseStorage.enabled !== true) return false; try { return licenseStorage.present() === true; } catch { return true; } };
+  const refuseOrphan = (r) => {
+    if (!r || r.state !== 'NONE') return r;
+    if (storeHasLicense()) {
+      if (!storeRefusal) {
+        const a = storeRestore.attempt();
+        if (a.ok) {
+          try {
+            if (bridgedVault.createExclusive(a.record, { ownerSig: a.ownerSig })) safeBind(a.record, 'store-restore');
+            const again = bridgedVault.inspect();
+            if (again && again.state !== 'NONE') return again;
+            storeRefusal = { condition: 4, code: 'RESTORE_NOT_PERSISTED' };
+          } catch (e) { storeRefusal = { condition: 4, code: (e && e.code) || 'RESTORE_WRITE_FAILED' }; }
+        } else storeRefusal = a;
+      }
+      throw new ScdError('LICENSE_DELETED', 'سجل الترخيص مفقود ولم يجتز ترخيص التخزين الدائم شروط القبول؛ يلزم استرداد إداري');
+    }
+    if (activationGuard.check().blocked) throw new ScdError('LICENSE_DELETED', 'بيانات الترخيص محذوفة مع بقاء أثر تفعيل سابق؛ لا يُمنح تفعيل جديد');
+    return r;
+  };
   const vault = {
     ...bridgedVault,
     inspect() { return refuseOrphan(bridgedVault.inspect()); },
@@ -138,14 +168,16 @@ function createLicenseService(opts = {}) {
   // 3.6.4: دفتر التجديدات + مدير التطبيق. عند غياب slots.ledger (اختبارات/تهيئة بسيطة) يُستعمل ملف في userData.
   const ledgerSlots = slots.ledger || { records: [V.fileSlot(path.join(userDataDir, 'license.ledger'), 'ledger-userdata')], markers: [V.fileSlot(path.join(userDataDir, 'ledger.mark'), 'ledger-markfile')] };
   const ledger = createLedger({ records: ledgerSlots.records, markers: ledgerSlots.markers, getKeyMaterial, logger, now });
-  const renewal = createRenewalManager({
+  const renewalBase = createRenewalManager({
     vault, ledger, verify: (text) => verifyLicense(text), records: slots.records, backupDir: path.join(userDataDir, 'license-backups'), clock, logger, now,
   });
+  // الخطوة 2.1: بعد كل تجديد ناجح يُحفظ ملف الترخيص الموقَّع كإثبات (فشل الحفظ لا يلغي التجديد).
+  const renewal = { ...renewalBase, apply(text, meta) { const out = renewalBase.apply(text, meta); try { proofs.save(text); } catch { /* يُسجَّل داخلياً */ } return out; } };
   const audit = require('./license-audit.cjs').attachAudit({ userDataDir, programDataDir, getKeyMaterial, getInstallationId, vault, gate, renewal, logger, now });
   // 3.7.2.5: واجهتان آمنتان لدورة التشغيل (لا ترميان استثناءً). flush = حفظ عند الإغلاق، peek = قراءة فقط عند الإقلاع.
   const flushClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.flush(); } catch { return { ok: false, code: 'CLOCK_FLUSH_FAILED' }; } };
   const peekClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.peek(); } catch { return { ok: false, code: 'CLOCK_PEEK_FAILED' }; } };
-  return { audit, identity, vault, binding, bindingVerifier, activationGuard, verifyBinding: (o) => bindingVerifier.verify(o), activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
+  return { audit, identity, vault, binding, bindingVerifier, activationGuard, storeRestore, storeRestoreRefusal: () => storeRefusal, proofs, verifyBinding: (o) => bindingVerifier.verify(o), activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };

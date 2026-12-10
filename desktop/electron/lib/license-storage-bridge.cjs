@@ -23,7 +23,7 @@ function createStorageBackedVault({ vault, store, getInstallationId, now = Date.
 
   if (!store) { // تخزين معطَّل/غير متاح: الخزنة القديمة كما هي تماماً
     const off = Object.freeze({ status: 'DISABLED', ok: false, code: mode || 'STORAGE_DISABLED' });
-    return { vault, storage: { enabled: false, status: () => off, sync: () => off, verify: () => off, readStored: () => ({ ok: false, code: off.code }), dir: null } };
+    return { vault, storage: { enabled: false, status: () => off, present: () => false, sync: () => off, verify: () => off, readStored: () => ({ ok: false, code: off.code }), dir: null } };
   }
   const migration = createLicenseMigration({ vault, store, getInstallationId, now, logger });
 
@@ -71,8 +71,9 @@ function createStorageBackedVault({ vault, store, getInstallationId, now = Date.
     enabled: true, dir: store.dir, mode: store.mode,
     status: () => Object.freeze({ ...state }),
     sync: () => syncFrom(safeInspect(), true), // يدوي (إقلاع/اختبار): لا يرمي
+    present: () => store.list().length > 0, // الخطوة 2.1: قراءة فقط بلا DPAPI؛ يرمي عند التعذّر (المستدعي يعامله كوجود = فشل مغلق)
     verify: () => migration.verify(),
-    readStored: () => { const t = migration.readTarget(); return t.kind === 'OK' ? { ok: true, record: t.payload.record, legacyRev: t.payload.legacyRev, generation: t.generation, source: t.source } : { ok: false, code: t.code || 'STORAGE_EMPTY' }; },
+    readStored: () => { const t = migration.readTarget(); return t.kind === 'OK' ? { ok: true, record: t.payload.record, ownerSig: t.payload.ownerSig || null, legacyRev: t.payload.legacyRev, generation: t.generation, source: t.source } : { ok: false, code: t.code || 'STORAGE_EMPTY' }; },
   };
   return { vault: bridged, storage };
 }

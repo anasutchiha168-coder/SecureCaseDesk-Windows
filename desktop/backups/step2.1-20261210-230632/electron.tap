@@ -1,0 +1,598 @@
+TAP version 13
+# Subtest: open: اسم مطلوب وحدود
+ok 1 - open: اسم مطلوب وحدود
+  ---
+  duration_ms: 2.016958
+  type: 'test'
+  ...
+# Subtest: exec/run/all/first: handle وsql وparams
+ok 2 - exec/run/all/first: handle وsql وparams
+  ---
+  duration_ms: 22.348794
+  type: 'test'
+  ...
+# Subtest: tx/close
+ok 3 - tx/close
+  ---
+  duration_ms: 0.316251
+  type: 'test'
+  ...
+# Subtest: التنفيذ يمرّر للخدمة
+ok 4 - التنفيذ يمرّر للخدمة
+  ---
+  duration_ms: 0.279753
+  type: 'test'
+  ...
+# Subtest: foreign_keys معطّلة كما في أندرويد: صف يتيم يُقبل ويكشفه foreign_key_check
+ok 5 - foreign_keys معطّلة كما في أندرويد: صف يتيم يُقبل ويكشفه foreign_key_check
+  ---
+  duration_ms: 60.244579
+  type: 'test'
+  ...
+# Subtest: استبدال ملف القاعدة بنسخة احتياطية بعد closeAll ثم الفتح بنفس المفتاح
+ok 6 - استبدال ملف القاعدة بنسخة احتياطية بعد closeAll ثم الفتح بنفس المفتاح # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.895524
+  type: 'test'
+  ...
+# Subtest: نسخة من sqlcipher الرسمي (تعادل أندرويد) تُنسخ مكان القاعدة وتُفتح وتُقرأ
+ok 7 - نسخة من sqlcipher الرسمي (تعادل أندرويد) تُنسخ مكان القاعدة وتُفتح وتُقرأ # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.124943
+  type: 'test'
+  ...
+# Subtest: مفتاح خاطئ على نسخة مستعادة يُرفض ولا يُنشئ قاعدة بديلة
+ok 8 - مفتاح خاطئ على نسخة مستعادة يُرفض ولا يُنشئ قاعدة بديلة # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.133139
+  type: 'test'
+  ...
+# Subtest: CRUD وأنواع القيم والعربية
+ok 9 - CRUD وأنواع القيم والعربية
+  ---
+  duration_ms: 10.776762
+  type: 'test'
+  ...
+# Subtest: مسار الملف: شرطات أمامية داخل documents/SQLite
+ok 10 - مسار الملف: شرطات أمامية داخل documents/SQLite
+  ---
+  duration_ms: 0.519351
+  type: 'test'
+  ...
+# Subtest: المعاملات: commit وrollback ومنع التداخل
+ok 11 - المعاملات: commit وrollback ومنع التداخل
+  ---
+  duration_ms: 3.567324
+  type: 'test'
+  ...
+# Subtest: رسائل الأخطاء تصل كما هي (قيود وRAISE عربية) وبلا مسارات
+ok 12 - رسائل الأخطاء تصل كما هي (قيود وRAISE عربية) وبلا مسارات
+  ---
+  duration_ms: 5.476761
+  type: 'test'
+  ...
+# Subtest: أنواع معاملات غير مدعومة ترفض
+ok 13 - أنواع معاملات غير مدعومة ترفض
+  ---
+  duration_ms: 2.02322
+  type: 'test'
+  ...
+# Subtest: أسماء ومسارات خطرة ترفض
+ok 14 - أسماء ومسارات خطرة ترفض
+  ---
+  duration_ms: 0.637822
+  type: 'test'
+  ...
+# Subtest: directory داخل documents مقبول (مثل inspect/restore) سواء مسار عادي أو file://
+ok 15 - directory داخل documents مقبول (مثل inspect/restore) سواء مسار عادي أو file://
+  ---
+  duration_ms: 1.214329
+  type: 'test'
+  ...
+# Subtest: الحد الأقصى للاتصالات وإغلاق الكل وidempotent close
+ok 16 - الحد الأقصى للاتصالات وإغلاق الكل وidempotent close
+  ---
+  duration_ms: 4.211267
+  type: 'test'
+  ...
+# Subtest: closeAll يتراجع عن معاملة معلّقة ويحرّر الملف
+ok 17 - closeAll يتراجع عن معاملة معلّقة ويحرّر الملف
+  ---
+  duration_ms: 2.349369
+  type: 'test'
+  ...
+# Subtest: المحرك المفقود = فشل مغلق لا قاعدة غير مشفّرة
+ok 18 - المحرك المفقود = فشل مغلق لا قاعدة غير مشفّرة
+  ---
+  duration_ms: 0.564545
+  type: 'test'
+  ...
+# Subtest: مسار المفتاح: تهيئة sqlcipher قبل المفتاح، تهريب الاقتباس، منع المفتاح الفارغ
+ok 19 - مسار المفتاح: تهيئة sqlcipher قبل المفتاح، تهريب الاقتباس، منع المفتاح الفارغ
+  ---
+  duration_ms: 2.549503
+  type: 'test'
+  ...
+# Subtest: PRAGMA cipher_version: قيمة فقط حين يكون المفتاح مطبّقاً والشفرة نشطة، وإلا فارغ (فشل مغلق)
+ok 20 - PRAGMA cipher_version: قيمة فقط حين يكون المفتاح مطبّقاً والشفرة نشطة، وإلا فارغ (فشل مغلق)
+  ---
+  duration_ms: 1.101088
+  type: 'test'
+  ...
+# Subtest: :memory: يعمل بلا مجلد
+ok 21 - :memory: يعمل بلا مجلد
+  ---
+  duration_ms: 0.316351
+  type: 'test'
+  ...
+# Subtest: تشفير فعلي: الترويسة ليست SQLite والنص العربي غير ظاهر، والمفتاح الصحيح فقط يفتح
+ok 22 - تشفير فعلي: الترويسة ليست SQLite والنص العربي غير ظاهر، والمفتاح الصحيح فقط يفتح # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.923415
+  type: 'test'
+  ...
+# Subtest: قاعدة جديدة بلا مفتاح تُمنع (لا ملف غير مشفّر بالخطأ)
+ok 23 - قاعدة جديدة بلا مفتاح تُمنع (لا ملف غير مشفّر بالخطأ) # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.120315
+  type: 'test'
+  ...
+# Subtest: المشغّلات والقيود والرسائل العربية تعمل على المحرك المشفّر
+ok 24 - المشغّلات والقيود والرسائل العربية تعمل على المحرك المشفّر # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.094186
+  type: 'test'
+  ...
+# Subtest: WAL + checkpoint + نسخ الملف بعد الإغلاق (أسلوب النسخ الاحتياطي) ثم فتحه بنفس المفتاح
+ok 25 - WAL + checkpoint + نسخ الملف بعد الإغلاق (أسلوب النسخ الاحتياطي) ثم فتحه بنفس المفتاح # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.09086
+  type: 'test'
+  ...
+# Subtest: cipher_integrity_check: سليمة = لا صفوف، وصفحة معطوبة = صفوف/خطأ
+ok 26 - cipher_integrity_check: سليمة = لا صفوف، وصفحة معطوبة = صفوف/خطأ # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.175057
+  type: 'test'
+  ...
+# Subtest: توافق مع SQLCipher الرسمي: قاعدة أنشأها sqlcipher CLI تُفتح وتُقرأ هنا (تعادل نسخة أندرويد)
+ok 27 - توافق مع SQLCipher الرسمي: قاعدة أنشأها sqlcipher CLI تُفتح وتُقرأ هنا (تعادل نسخة أندرويد) # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.107591
+  type: 'test'
+  ...
+# Subtest: توافق معاكس: قاعدة أنشأناها هنا تُكتب في SCD_FIXTURE_DIR ليقرأها sqlcipher CLI
+ok 28 - توافق معاكس: قاعدة أنشأناها هنا تُكتب في SCD_FIXTURE_DIR ليقرأها sqlcipher CLI # SKIP better-sqlite3-multiple-ciphers غير مثبّتة
+  ---
+  duration_ms: 0.085119
+  type: 'test'
+  ...
+# Subtest: كل قنوات SYNC مسجّلة لـ sendSync وكل قنوات CHANNELS لـ invoke
+ok 29 - كل قنوات SYNC مسجّلة لـ sendSync وكل قنوات CHANNELS لـ invoke
+  ---
+  duration_ms: 3.993982
+  type: 'test'
+  ...
+# Subtest: IPC متزامن: roots/write/read-range/stat وأخطاء بلا مسارات داخلية
+ok 30 - IPC متزامن: roots/write/read-range/stat وأخطاء بلا مسارات داخلية
+  ---
+  duration_ms: 3.382539
+  type: 'test'
+  ...
+# Subtest: مصدر غير موثوق يُرفض على القنوات المتزامنة وغير المتزامنة
+ok 31 - مصدر غير موثوق يُرفض على القنوات المتزامنة وغير المتزامنة
+  ---
+  duration_ms: 0.778544
+  type: 'test'
+  ...
+# Subtest: التحقق من الحمولة: حقول ناقصة/خاطئة
+ok 32 - التحقق من الحمولة: حقول ناقصة/خاطئة
+  ---
+  duration_ms: 1.288868
+  type: 'test'
+  ...
+# Subtest: open-dialog: ملف يُنسخ إلى cache/picked، والإلغاء، والمرشّحات الخاطئة
+ok 33 - open-dialog: ملف يُنسخ إلى cache/picked، والإلغاء، والمرشّحات الخاطئة
+  ---
+  duration_ms: 2.848281
+  type: 'test'
+  ...
+# Subtest: open-dialog مجلد: يمنح كتابة داخله فقط (مسار Directory.pickDirectoryAsync)
+ok 34 - open-dialog مجلد: يمنح كتابة داخله فقط (مسار Directory.pickDirectoryAsync)
+  ---
+  duration_ms: 1.775714
+  type: 'test'
+  ...
+# Subtest: save-dialog: يمنح الملف المختار فقط ويرفض الامتدادات الخطرة
+ok 35 - save-dialog: يمنح الملف المختار فقط ويرفض الامتدادات الخطرة
+  ---
+  duration_ms: 2.885955
+  type: 'test'
+  ...
+# Subtest: share:reveal: يفتح PDF/صور فقط؛ غيرها يُظهَر في المستكشف ولا يُنفَّذ أبداً
+ok 36 - share:reveal: يفتح PDF/صور فقط؛ غيرها يُظهَر في المستكشف ولا يُنفَّذ أبداً
+  ---
+  duration_ms: 5.889763
+  type: 'test'
+  ...
+# Subtest: الطباعة تمرّ للخدمة بالأبعاد
+ok 37 - الطباعة تمرّ للخدمة بالأبعاد
+  ---
+  duration_ms: 0.870997
+  type: 'test'
+  ...
+# Subtest: كتابة وقراءة وstat ورفض create على موجود
+ok 38 - كتابة وقراءة وstat ورفض create على موجود
+  ---
+  duration_ms: 7.18885
+  type: 'test'
+  ...
+# Subtest: أسماء بمسافات و% و\# وحروف عربية تعمل
+ok 39 - أسماء بمسافات و% و\# وحروف عربية تعمل
+  ---
+  duration_ms: 1.641447
+  type: 'test'
+  ...
+# Subtest: منع الخروج من الجذور: .. ومسار مطلق وجار بنفس البادئة
+ok 40 - منع الخروج من الجذور: .. ومسار مطلق وجار بنفس البادئة
+  ---
+  duration_ms: 0.77061
+  type: 'test'
+  ...
+# Subtest: الرابط الرمزي الخارجي لا يُخرج من documents
+ok 41 - الرابط الرمزي الخارجي لا يُخرج من documents
+  ---
+  duration_ms: 0.967056
+  type: 'test'
+  ...
+# Subtest: منع كتابة الملفات التنفيذية والنصوص البرمجية
+ok 42 - منع كتابة الملفات التنفيذية والنصوص البرمجية
+  ---
+  duration_ms: 0.654253
+  type: 'test'
+  ...
+# Subtest: handle: writeAt/readRange بالتسلسل وعند نهاية الملف
+ok 43 - handle: writeAt/readRange بالتسلسل وعند نهاية الملف
+  ---
+  duration_ms: 2.084294
+  type: 'test'
+  ...
+# Subtest: mkdir/list/remove/move/copy
+ok 44 - mkdir/list/remove/move/copy
+  ---
+  duration_ms: 8.239042
+  type: 'test'
+  ...
+# Subtest: المنح: مجلد اختاره المستخدم يُسمح به وغيره لا
+ok 45 - المنح: مجلد اختاره المستخدم يُسمح به وغيره لا
+  ---
+  duration_ms: 2.918964
+  type: 'test'
+  ...
+# Subtest: pickedCopy و purgeCache
+ok 46 - pickedCopy و purgeCache
+  ---
+  duration_ms: 2.280611
+  type: 'test'
+  ...
+# Subtest: toLocalPath على Windows: محركات وUNC وADS وأسماء محجوزة
+ok 47 - toLocalPath على Windows: محركات وUNC وADS وأسماء محجوزة
+  ---
+  duration_ms: 5.247143
+  type: 'test'
+  ...
+# Subtest: كل قناة في القائمة البيضاء لها معالج مسجّل
+ok 48 - كل قناة في القائمة البيضاء لها معالج مسجّل
+  ---
+  duration_ms: 2.238722
+  type: 'test'
+  ...
+# Subtest: app:info يعيد معلومات بلا مسارات
+ok 49 - app:info يعيد معلومات بلا مسارات
+  ---
+  duration_ms: 1.147954
+  type: 'test'
+  ...
+# Subtest: مُرسل غير موثوق يُرفض: مصدر آخر / نافذة أخرى / إطار فرعي
+ok 50 - مُرسل غير موثوق يُرفض: مصدر آخر / نافذة أخرى / إطار فرعي
+  ---
+  duration_ms: 0.440462
+  type: 'test'
+  ...
+# Subtest: حمولة غير صالحة تُرفض قبل التنفيذ
+ok 51 - حمولة غير صالحة تُرفض قبل التنفيذ
+  ---
+  duration_ms: 0.360894
+  type: 'test'
+  ...
+# Subtest: قنوات النافذة والتطبيق تنفّذ فعلاً
+ok 52 - قنوات النافذة والتطبيق تنفّذ فعلاً
+  ---
+  duration_ms: 1.775987
+  type: 'test'
+  ...
+# Subtest: قنوات الأقسام 5–7 تفشل صراحةً مع رقم القسم
+ok 53 - قنوات الأقسام 5–7 تفشل صراحةً مع رقم القسم
+  ---
+  duration_ms: 0.61015
+  type: 'test'
+  ...
+# Subtest: أخطاء داخلية لا تسرّب رسالتها الأصلية للواجهة
+ok 54 - أخطاء داخلية لا تسرّب رسالتها الأصلية للواجهة
+  ---
+  duration_ms: 0.464498
+  type: 'test'
+  ...
+# Subtest: القنوات: channels.cjs = preload.cjs = bridge-contract.ts
+ok 55 - القنوات: channels.cjs = preload.cjs = bridge-contract.ts
+  ---
+  duration_ms: 3.959317
+  type: 'test'
+  ...
+# Subtest: الأحداث: channels.cjs = preload = العقد
+ok 56 - الأحداث: channels.cjs = preload = العقد
+  ---
+  duration_ms: 0.398814
+  type: 'test'
+  ...
+# Subtest: أمان main.cjs: الإعدادات الإلزامية موجودة وغير الآمنة غائبة
+ok 57 - أمان main.cjs: الإعدادات الإلزامية موجودة وغير الآمنة غائبة
+  ---
+  duration_ms: 0.430314
+  type: 'test'
+  ...
+# Subtest: preload: لا يستورد غير electron ولا يكشف ipcRenderer
+ok 58 - preload: لا يستورد غير electron ولا يكشف ipcRenderer
+  ---
+  duration_ms: 0.380652
+  type: 'test'
+  ...
+# Subtest: shim expo-updates ينفّذ reloadAsync عبر القناة المثبّتة
+ok 59 - shim expo-updates ينفّذ reloadAsync عبر القناة المثبّتة
+  ---
+  duration_ms: 0.303226
+  type: 'test'
+  ...
+# Subtest: toPdf: ملف PDF في cache ومقاس A4 بالنقاط ونافذة معزولة وتنظيف
+ok 60 - toPdf: ملف PDF في cache ومقاس A4 بالنقاط ونافذة معزولة وتنظيف
+  ---
+  duration_ms: 6.268982
+  type: 'test'
+  ...
+# Subtest: toPdf بلا أبعاد: A4 مع @page، وbase64 عند الطلب
+ok 61 - toPdf بلا أبعاد: A4 مع @page، وbase64 عند الطلب
+  ---
+  duration_ms: 0.994739
+  type: 'test'
+  ...
+# Subtest: رفض مخرجات ليست PDF وhtml فارغ/ضخم
+ok 62 - رفض مخرجات ليست PDF وhtml فارغ/ضخم
+  ---
+  duration_ms: 1.607283
+  type: 'test'
+  ...
+# Subtest: طلبات الشبكة محجوبة: يُسمح بملف المستند وdata: فقط
+ok 63 - طلبات الشبكة محجوبة: يُسمح بملف المستند وdata: فقط
+  ---
+  duration_ms: 1.299748
+  type: 'test'
+  ...
+# Subtest: print: نجاح، إلغاء المستخدم ليس خطأ، وفشل حقيقي يرمي
+ok 64 - print: نجاح، إلغاء المستخدم ليس خطأ، وفشل حقيقي يرمي
+  ---
+  duration_ms: 2.108739
+  type: 'test'
+  ...
+# Subtest: الطلبات تُنفَّذ بالتسلسل
+ok 65 - الطلبات تُنفَّذ بالتسلسل
+  ---
+  duration_ms: 2.375338
+  type: 'test'
+  ...
+# Subtest: countPages
+ok 66 - countPages
+  ---
+  duration_ms: 0.288459
+  type: 'test'
+  ...
+# Subtest: get/remove: اسم صالح فقط وبلا حقول زائدة
+ok 67 - get/remove: اسم صالح فقط وبلا حقول زائدة
+  ---
+  duration_ms: 2.492767
+  type: 'test'
+  ...
+# Subtest: set: قيمة نصية ضمن الحد وبلا حقول زائدة
+ok 68 - set: قيمة نصية ضمن الحد وبلا حقول زائدة
+  ---
+  duration_ms: 1.53082
+  type: 'test'
+  ...
+# Subtest: التنفيذ يصل للخدمة ويُرجع القيمة
+ok 69 - التنفيذ يصل للخدمة ويُرجع القيمة
+  ---
+  duration_ms: 2.504963
+  type: 'test'
+  ...
+# Subtest: auth: available بلا حمولة، prompt برسالة اختيارية
+ok 70 - auth: available بلا حمولة، prompt برسالة اختيارية
+  ---
+  duration_ms: 0.404996
+  type: 'test'
+  ...
+# Subtest: عبر registerIpc: مُرسل غير موثوق يُرفض، والأخطاء لا تسرّب مسارات
+ok 71 - عبر registerIpc: مُرسل غير موثوق يُرفض، والأخطاء لا تسرّب مسارات
+  ---
+  duration_ms: 1.642759
+  type: 'test'
+  ...
+# Subtest: بدون خدمة مُحقنة تبقى القنوات NOT_IMPLEMENTED صريحة
+ok 72 - بدون خدمة مُحقنة تبقى القنوات NOT_IMPLEMENTED صريحة
+  ---
+  duration_ms: 0.242813
+  type: 'test'
+  ...
+# Subtest: set/get/remove وقيمة عربية وقيمة مفقودة = null
+ok 73 - set/get/remove وقيمة عربية وقيمة مفقودة = null
+  ---
+  duration_ms: 5.846983
+  type: 'test'
+  ...
+# Subtest: الملف على القرص لا يحوي القيمة ولا نصاً مقروءاً، والسجلات لا تحويها
+ok 74 - الملف على القرص لا يحوي القيمة ولا نصاً مقروءاً، والسجلات لا تحويها
+  ---
+  duration_ms: 1.127977
+  type: 'test'
+  ...
+# Subtest: يبقى بعد إعادة التشغيل (نسخة خدمة جديدة)
+ok 75 - يبقى بعد إعادة التشغيل (نسخة خدمة جديدة)
+  ---
+  duration_ms: 1.045643
+  type: 'test'
+  ...
+# Subtest: التحقق من الأسماء والقيم
+ok 76 - التحقق من الأسماء والقيم
+  ---
+  duration_ms: 25.511172
+  type: 'test'
+  ...
+# Subtest: حد عدد العناصر
+ok 77 - حد عدد العناصر
+  ---
+  duration_ms: 471.499762
+  type: 'test'
+  ...
+# Subtest: فشل مغلق عند غياب safeStorage
+ok 78 - فشل مغلق عند غياب safeStorage
+  ---
+  duration_ms: 0.768085
+  type: 'test'
+  ...
+# Subtest: فك التشفير الفاشل لا يُرجع null (حتى لا يُنشأ مفتاح قاعدة جديد بصمت)
+ok 79 - فك التشفير الفاشل لا يُرجع null (حتى لا يُنشأ مفتاح قاعدة جديد بصمت)
+  ---
+  duration_ms: 1.126605
+  type: 'test'
+  ...
+# Subtest: تبديل النصوص المشفّرة بين عنصرين يُكشف
+ok 80 - تبديل النصوص المشفّرة بين عنصرين يُكشف
+  ---
+  duration_ms: 1.763084
+  type: 'test'
+  ...
+# Subtest: ملف تالف: استعادة من .bak وإلا فشل مغلق دون استبدال
+ok 81 - ملف تالف: استعادة من .bak وإلا فشل مغلق دون استبدال
+  ---
+  duration_ms: 2.311167
+  type: 'test'
+  ...
+# Subtest: الجلسة تنتهي بعد المدة وتُحذف، وغيرها لا ينتهي
+ok 82 - الجلسة تنتهي بعد المدة وتُحذف، وغيرها لا ينتهي
+  ---
+  duration_ms: 6.287446
+  type: 'test'
+  ...
+# Subtest: sessionTtlMs: افتراضي 12 ساعة وحدود الضبط
+ok 83 - sessionTtlMs: افتراضي 12 ساعة وحدود الضبط
+  ---
+  duration_ms: 0.257421
+  type: 'test'
+  ...
+# Subtest: خلفية Winlator البرمجية: تعمل بلا safeStorage، موسومة insecure، وتحذّر في السجل
+ok 84 - خلفية Winlator البرمجية: تعمل بلا safeStorage، موسومة insecure، وتحذّر في السجل
+  ---
+  duration_ms: 3.149894
+  type: 'test'
+  ...
+# Subtest: الخلفية العادية ليست insecure
+ok 85 - الخلفية العادية ليست insecure
+  ---
+  duration_ms: 0.310189
+  type: 'test'
+  ...
+# Subtest: auth: لا نُظهر نجاحاً مزوّراً (Windows Hello غير مدعوم)
+ok 86 - auth: لا نُظهر نجاحاً مزوّراً (Windows Hello غير مدعوم)
+  ---
+  duration_ms: 0.253043
+  type: 'test'
+  ...
+# Subtest: isTrustedUrl: app://bundle فقط، وorigin التطوير عند تمريره
+ok 87 - isTrustedUrl: app://bundle فقط، وorigin التطوير عند تمريره
+  ---
+  duration_ms: 2.058957
+  type: 'test'
+  ...
+# Subtest: parseDevUrl: يُتجاهل في النسخة المُحزَّمة وخارج localhost
+ok 88 - parseDevUrl: يُتجاهل في النسخة المُحزَّمة وخارج localhost
+  ---
+  duration_ms: 0.319216
+  type: 'test'
+  ...
+# Subtest: isSafeExternalUrl: https فقط وبلا بيانات اعتماد
+ok 89 - isSafeExternalUrl: https فقط وبلا بيانات اعتماد
+  ---
+  duration_ms: 0.266538
+  type: 'test'
+  ...
+# Subtest: safeResolve: يمنع الخروج من الجذر
+ok 90 - safeResolve: يمنع الخروج من الجذر
+  ---
+  duration_ms: 0.393716
+  type: 'test'
+  ...
+# Subtest: resolveRequest: ملف | SPA fallback | 404 للأصول المفقودة | 400 للخطِر
+ok 91 - resolveRequest: ملف | SPA fallback | 404 للأصول المفقودة | 400 للخطِر
+  ---
+  duration_ms: 1.33237
+  type: 'test'
+  ...
+# Subtest: CSP: بلا unsafe-eval ولا unsafe-inline للسكربت، وlockdown كامل
+ok 92 - CSP: بلا unsafe-eval ولا unsafe-inline للسكربت، وlockdown كامل
+  ---
+  duration_ms: 0.408894
+  type: 'test'
+  ...
+# Subtest: APP_ENTRY هو app://bundle/ (لا /index.html) كي يطابق expo-router الشاشة الرئيسية
+ok 93 - APP_ENTRY هو app://bundle/ (لا /index.html) كي يطابق expo-router الشاشة الرئيسية
+  ---
+  duration_ms: 0.592227
+  type: 'test'
+  ...
+# Subtest: افتراضي عند عدم وجود حالة
+ok 94 - افتراضي عند عدم وجود حالة
+  ---
+  duration_ms: 1.628572
+  type: 'test'
+  ...
+# Subtest: يرفع الأبعاد الصغيرة للحد الأدنى ويقيّد الكبيرة بالشاشة
+ok 95 - يرفع الأبعاد الصغيرة للحد الأدنى ويقيّد الكبيرة بالشاشة
+  ---
+  duration_ms: 0.239868
+  type: 'test'
+  ...
+# Subtest: يُسقط الموضع إن صار خارج كل الشاشات، ويبقيه إن كان داخلها
+ok 96 - يُسقط الموضع إن صار خارج كل الشاشات، ويبقيه إن كان داخلها
+  ---
+  duration_ms: 0.304168
+  type: 'test'
+  ...
+# Subtest: loadState يتحمل ملفاً تالفاً
+ok 97 - loadState يتحمل ملفاً تالفاً
+  ---
+  duration_ms: 0.301453
+  type: 'test'
+  ...
+# Subtest: saveState لا يرمي عند فشل الكتابة
+ok 98 - saveState لا يرمي عند فشل الكتابة
+  ---
+  duration_ms: 0.328613
+  type: 'test'
+  ...
+1..98
+# tests 98
+# suites 0
+# pass 88
+# fail 0
+# cancelled 0
+# skipped 10
+# todo 0
+# duration_ms 1791.084823
