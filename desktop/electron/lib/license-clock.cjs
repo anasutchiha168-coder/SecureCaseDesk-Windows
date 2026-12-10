@@ -45,7 +45,37 @@ function createClockGuard({ slots, getKeyMaterial, now = Date.now }) {
     if (high - written >= WRITE_EVERY) save(high);
     return true;
   }
-  return { check, tick };
+  // 3.7.2.3: حفظ صريح لآخر وقت موثوق (يُستدعى عند الإغلاق). لا يكتب قبل check() كي لا يمحو وقتاً أعلى محفوظاً.
+  function flush() {
+    if (!high) return { ok: false, code: 'CLOCK_NOT_INITIALIZED' };
+    const t = Number(now());
+    if (t < high - TOLERANCE) return { ok: false, code: 'CLOCK_ROLLBACK' };
+    high = Math.max(high, t);
+    const n = save(high);
+    if (!n) return { ok: false, code: 'CLOCK_UNWRITABLE' };
+    return { ok: true, time: high, written: n };
+  }
+  // 3.7.2.4: قراءة الوقت المحفوظ والتحقق من توقيعه فقط. لا تكتب ولا تغيّر الحالة الداخلية ولا تقارن بالساعة.
+  function peek() {
+    const list = usable();
+    if (!list.length) return { ok: false, code: 'CLOCK_NO_SLOTS' };
+    let present = 0;
+    let valid = 0;
+    let best = 0;
+    for (const s of list) {
+      let text;
+      try { text = s.read(); } catch { continue; }
+      if (text === null || text === undefined) continue;
+      present++;
+      try {
+        const m = JSON.parse(text);
+        if (Number.isFinite(m.t) && m.tag === tag(m.t)) { valid++; best = Math.max(best, m.t); }
+      } catch { /* damaged mark */ }
+    }
+    if (present && !best) return { ok: false, code: 'CLOCK_MARK_TAMPERED', present, valid, usable: list.length };
+    return { ok: true, state: present ? 'PRESENT' : 'ABSENT', time: best, present, valid, usable: list.length };
+  }
+  return { check, tick, flush, peek };
 }
 
 module.exports = { createClockGuard, TOLERANCE, WRITE_EVERY };
