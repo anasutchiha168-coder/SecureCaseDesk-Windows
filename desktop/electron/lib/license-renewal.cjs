@@ -23,6 +23,10 @@ const POLICY_AFTER_EXPIRY = 'RESTART_FROM_RENEWAL';
 const MODE = Object.freeze({ EARLY: 'EARLY', AFTER_EXPIRY: 'AFTER_EXPIRY' });
 const LEDGER_KIND = Object.freeze({ EARLY: 'RENEWAL', AFTER_EXPIRY: 'RENEWAL_AFTER_EXPIRY' });
 const KEEP_BACKUPS = 20;
+// 3.6.9: الاسترداد الإداري لدفتر التجديدات = ترخيص موقَّع من المالك، معرّفه يبدأ بـ RECOVERY- وتاريخ بدايته خلال 7 أيام.
+const RECOVERABLE_LEDGER = Object.freeze(['LEDGER_TAMPERED', 'LEDGER_DELETED', 'LEDGER_ROLLBACK']);
+const RECOVERY_RE = /^RECOVERY-/;
+const RECOVERY_WINDOW_DAYS = 7;
 const err = (code, msg) => new ScdError(code, msg);
 
 function createRenewalManager(opts = {}) {
@@ -71,7 +75,14 @@ function createRenewalManager(opts = {}) {
     if (clock) { const c = clock.check(Date.parse(rec.activatedAt)); if (!c.ok) throw err('CLOCK_ROLLBACK', 'تاريخ الجهاز أقدم من آخر استخدام؛ اضبط التاريخ والوقت.'); t = c.time; }
     const ev = P.evaluatePeriod(rec, t); // يرمي PERIOD_TAMPERED
     // 3) منع التكرار: الدفتر المحمي + الترخيص الحالي (يرمي LEDGER_* عند العبث فيُوقف التجديد)
-    const led = ledger.inspect();
+    let led; let recovering = false;
+    try { led = ledger.inspect(); } catch (e) {
+      const fresh = Math.abs(t - Date.parse(lic.activatedAt)) <= RECOVERY_WINDOW_DAYS * P.DAY_MS;
+      if (!RECOVERABLE_LEDGER.includes(e && e.code) || !RECOVERY_RE.test(lic.licenseId) || !fresh) throw e;
+      recovering = true; led = { entries: [] };
+    }
+    // بعد الاسترداد: كل ترخيص أقدم من ترخيص الاسترداد مرفوض (لأن تاريخ استخدامه ضاع)
+    if (led.entries.some((e) => e.kind === 'LEDGER_RECOVERY' && Date.parse(lic.activatedAt) < Date.parse(e.previousUntil))) throw err('LICENSE_SUPERSEDED', 'هذا الترخيص أقدم من آخر استرداد إداري؛ اطلب ترخيصاً جديداً من مالك البرنامج.');
     if (lic.licenseId === rec.licenseId || led.entries.some((e) => e.licenseId === lic.licenseId)) throw err('LICENSE_ALREADY_APPLIED', 'هذا الترخيص طُبِّق مسبقاً ولا يمكن تطبيقه مرة أخرى.');
     // 4) حساب السجل الجديد حسب الحالة
     const start = Date.parse(rec.activatedAt);
@@ -95,7 +106,7 @@ function createRenewalManager(opts = {}) {
       const left = Date.parse(next.validUntil) - t;
       if (!(left > 0) || left > lic.durationDays * P.DAY_MS) throw err('RENEWAL_PERIOD_INVALID', 'تعذّر حساب فترة التجديد بصورة صحيحة؛ لم يُغيَّر شيء');
     }
-    return { cur, rec, lic, next, mode, totalDays, lapsedDays, t };
+    return { cur, rec, lic, next, mode, totalDays, lapsedDays, t, recovering };
   }
 
   const policyOf = (mode) => (mode === MODE.AFTER_EXPIRY ? POLICY_AFTER_EXPIRY : POLICY);
@@ -116,6 +127,10 @@ function createRenewalManager(opts = {}) {
     const { cur, rec, lic, next, mode, totalDays, lapsedDays } = x;
     // 5) نسخة احتياطية ثم 6) الاستبدال الذرّي (الخزنة تزيد rev وتحدّث المراسي)
     const backupName = backup(cur.rev, Number(now()));
+    // 3.6.9: previousUntil في قيد الاسترداد = تاريخ بداية ترخيص الاسترداد (الحد الأدنى للتراخيص المقبولة بعده)
+    if (x.recovering) ledger.reset({ kind: 'LEDGER_RECOVERY', licenseId: 'LEDGER-RESET', previousUntil: lic.activatedAt });
+    // 3.6.9: لا يُستبدل الترخيص الحالي قبل التأكد من تسجيل معرّفه، وإلا أمكن إعادة تطبيقه لاحقاً
+    if (!/^TRIAL-/.test(rec.licenseId) && !ledger.has(rec.licenseId)) ledger.append({ kind: 'BACKFILL', licenseId: rec.licenseId, newUntil: rec.validUntil });
     vault.replace(next, { renewal: true });
     const after = vault.inspect();
     // 7) تسجيل في الدفتر. فشله بعد نجاح الاستبدال لا يُلغي التجديد؛ الترخيص الحالي يمنع التكرار الفوري ويُسجَّل لاحقاً.
@@ -130,7 +145,9 @@ function createRenewalManager(opts = {}) {
       ledgerSeq: entry ? entry.seq : null,
     });
   }
-  return { apply, preview, POLICY, POLICY_AFTER_EXPIRY, MODE };
+  // 3.6.9: آخر عملية تجديد ناجحة (من الدفتر المحمي)
+  const lastSuccess = () => ledger.entries().filter((e) => Object.values(LEDGER_KIND).includes(e.kind)).pop() || null;
+  return { apply, preview, lastSuccess, POLICY, POLICY_AFTER_EXPIRY, MODE };
 }
 
 module.exports = { createRenewalManager, POLICY, POLICY_AFTER_EXPIRY, MODE, LEDGER_KIND, KEEP_BACKUPS };

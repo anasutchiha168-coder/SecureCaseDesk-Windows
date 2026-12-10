@@ -75,7 +75,10 @@ function createLicenseService(opts = {}) {
     buildRecord: P.createRecordBuilder({ appVersion }),
   });
   const restore = createRestoreManager({ store: vault, getInstallationId, dir: userDataDir, ownerKeys, getKeyMaterial, logger, now });
-  const clock = slots.clock ? require('./license-clock.cjs').createClockGuard({ slots: slots.clock, getKeyMaterial, now }) : null;
+  const baseClock = slots.clock ? require('./license-clock.cjs').createClockGuard({ slots: slots.clock, getKeyMaterial, now }) : null;
+  // 3.6.9: لا نعتمد على ساعة الجهاز وحدها؛ وقت آخر تجديد في الدفتر حدّ أدنى حتى لو حُذفت علامات الساعة
+  const lastRenewalAt = () => { try { const e = ledger.last(); return e ? Date.parse(e.at) || 0 : 0; } catch { return 0; } };
+  const clock = baseClock && { ...baseClock, check: (floor) => baseClock.check(Math.max(floor, lastRenewalAt())) };
   const gate = createLicenseGate({
     appVersion, // 3.6.7
     clock,

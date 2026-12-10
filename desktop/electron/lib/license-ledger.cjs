@@ -108,8 +108,11 @@ function createLedger(opts = {}) {
     return Object.freeze({ entries: Object.freeze(best.entries.map((e) => Object.freeze({ ...e }))), rev: best.rev });
   }
 
-  function append(fields) {
-    const cur = inspect();
+  function append(fields) { return write(inspect().entries, fields); }
+  // 3.6.9: يبدأ سلسلة جديدة فوق كل المواضع؛ يُستدعى فقط من مسار الاسترداد الموقَّع
+  function reset(fields) { return write([], fields); }
+  function write(list, fields) {
+    const cur = { entries: list };
     const prev = cur.entries.length ? cur.entries[cur.entries.length - 1].hash : GENESIS;
     const e = { seq: cur.entries.length + 1, at: new Date(Number(now())).toISOString(), kind: fields.kind || 'RENEWAL', licenseId: fields.licenseId, fileSha256: fields.fileSha256 || null,
       previousUntil: fields.previousUntil || null, newUntil: fields.newUntil || null, addedDays: fields.addedDays === undefined ? null : fields.addedDays,
@@ -128,7 +131,7 @@ function createLedger(opts = {}) {
   const entries = () => inspect().entries;
   const has = (licenseId) => inspect().entries.some((e) => e.licenseId === licenseId);
   const last = () => { const a = inspect().entries; return a.length ? a[a.length - 1] : null; };
-  return { inspect, append, entries, has, last };
+  return { inspect, append, reset, entries, has, last };
 }
 
 module.exports = { createLedger, entryHash, GENESIS };
