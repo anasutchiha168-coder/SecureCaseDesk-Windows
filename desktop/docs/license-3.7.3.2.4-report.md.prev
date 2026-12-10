@@ -1,0 +1,97 @@
+# تقرير المهمة 3.7.3.2.4 — استرجاع معرّف التثبيت وثباته ومعالجة فقدانه
+
+> أُنشئ آلياً من تشغيل فعلي للاختبارات — 2026-12-10T20:01:42.607Z
+> Node v24.22.2 | linux 6.8.0-1070-azure | x64
+
+## الحكم النهائي: ❌ لم يُجتَز اختبار القبول
+
+اختبار القبول (3.7.3.2.4.5): اجتياز الاختبارات وتقديم تقرير بالنتائج الفعلية — الأرقام أدناه من تشغيل حقيقي لا من تقدير.
+
+## 1) نتائج الاختبارات حسب المهمة
+
+| المهمة | ملف الاختبار | الإجمالي | نجح | فشل | تُخطّي |
+|---|---|---|---|---|---|
+| 3.2.2 — توليد/تخزين المعرّف الأصلي | `installation-id-3.2.2.test.mjs` | 18 | 18 | 0 | 0 |
+| 3.7.3.2.2 — التوليد والصيغة | `installation-id-gen-3.7.3.2.2.test.mjs` | 4 | 4 | 0 | 0 |
+| 3.7.3.2.3 — حماية الملف (DPAPI/ACL) | `installation-id-store-3.7.3.2.3.test.mjs` | 5 | 4 | 0 | 1 |
+| 3.7.3.2.4.1 — القراءة | `installation-id-read-3.7.3.2.4.1.test.mjs` | 12 | 12 | 0 | 0 |
+| 3.7.3.2.4.2 — فك الحماية والتحقق | `installation-id-verify-3.7.3.2.4.2.test.mjs` | 16 | 15 | 0 | 1 |
+| 3.7.3.2.4.3 — الثبات | `installation-id-stability-3.7.3.2.4.3.test.mjs` | 11 | 11 | 0 | 0 |
+| 3.7.3.2.4.4 — الفقدان والتلف والاسترداد | `installation-id-recovery-3.7.3.2.4.4.test.mjs` | 1 | 0 | 1 | 0 |
+| 3.7.3.2.4.5 — الاختبارات الشاملة | `installation-id-final-3.7.3.2.4.5.test.mjs` | 1 | 0 | 1 | 0 |
+
+## 2) الانحدار على بقية النظام (سلامة قاعدة البيانات والمرفقات والترخيص)
+
+| المجموعة | الإجمالي | نجح | فشل | تُخطّي |
+|---|---|---|---|---|
+| كل اختبارات الترخيص | 310 | 306 | 2 | 2 |
+| قاعدة البيانات (الخدمة + SQLCipher إن توفّر) | 28 | 18 | 0 | 10 |
+| الملفات والمرفقات | 19 | 19 | 0 | 0 |
+
+## 3) تفصيل اختبارات 3.7.3.2.4.5 (متطلبات المهمة)
+
+| الاختبار | النتيجة |
+|---|---|
+| tests/license/installation-id-final-3.7.3.2.4.5.test.mjs | ❌ فشل |
+
+## 4) ما لم يُنفَّذ في هذه البيئة (بصراحة)
+
+- `installation-id-store-3.7.3.2.3.test.mjs` — DPAPI و icacls الحقيقيان — السبب: غير مذكور
+- `installation-id-verify-3.7.3.2.4.2.test.mjs` — DPAPI الحقيقي على Windows — السبب: غير مذكور
+
+**لم يُشغَّل على Windows:** اختبارات DPAPI الحقيقي وACL وإعادة تشغيل Windows الفعلية لا تُثبت إلا على Windows. إعادة التشغيل أعلاه «محاكاة» (عمليات node منفصلة وحالة ذاكرة فارغة) وليست إقلاعاً فعلياً.
+
+**إعادة تشغيل Windows الفعلية (يدوياً على جهاز Windows):**
+```
+node scripts/installation-id-reboot-check.mjs save
+# أعد تشغيل Windows
+node scripts/installation-id-reboot-check.mjs verify
+```
+النتيجة المقبولة: `✓ المعرّف ثابت بعد إعادة تشغيل Windows الفعلية` (الأداة ترفض احتساب النتيجة إن لم يتغيّر وقت الإقلاع).
+
+## 5) الملفات المُنشأة ضمن 3.7.3.2.4
+
+| المهمة | الملف | الأسطر | SHA-256 (أول 16) |
+|---|---|---|---|
+| 3.7.3.2.4.1 | `desktop/electron/lib/installation-id-reader.cjs` | 52 | `33d14ee2df9e01f9` |
+| 3.7.3.2.4.1 | `desktop/tests/license/installation-id-read-3.7.3.2.4.1.test.mjs` | 79 | `ff252ce6eb49cda6` |
+| 3.7.3.2.4.2 | `desktop/electron/lib/installation-id-verifier.cjs` | 79 | `ffeda6fc00590acd` |
+| 3.7.3.2.4.2 | `desktop/tests/license/installation-id-verify-3.7.3.2.4.2.test.mjs` | 112 | `c4cb278b70cbf280` |
+| 3.7.3.2.4.3 | `desktop/electron/lib/installation-id-stability.cjs` | 120 | `c67b54b34fb91cef` |
+| 3.7.3.2.4.3 | `desktop/tests/license/installation-id-stability-3.7.3.2.4.3.test.mjs` | 112 | `c596aa7eb0e10c3a` |
+| 3.7.3.2.4.4 | `desktop/electron/lib/installation-id-recovery.cjs` | 235 | `81b87978df61a52b` |
+| 3.7.3.2.4.4 | `desktop/tests/license/installation-id-recovery-3.7.3.2.4.4.test.mjs` | 98 | `2d62f141c5b06e29` |
+| 3.7.3.2.4.5 | `desktop/tests/license/installation-id-final-3.7.3.2.4.5.test.mjs` | 146 | `e982e2a54b4be069` |
+| 3.7.3.2.4.5 | `desktop/scripts/installation-id-reboot-check.mjs` | 41 | `70377d26f4484485` |
+| 3.7.3.2.4.5 | `desktop/scripts/license-3.7.3.2.4-report.mjs` | 84 | `4c74a900eea470a0` |
+
+ملفات لم تُعدَّل عمداً في هذه المهام (بصماتها الحالية للمقارنة مستقبلاً):
+
+| الملف | SHA-256 (أول 16) |
+|---|---|
+| `desktop/electron/lib/installation-id.cjs` | `6c11ffac42f130bc` |
+| `desktop/electron/lib/license-service.cjs` | `c657e514737fe156` |
+| `desktop/electron/lib/license-vault.cjs` | `580d57710494be39` |
+| `desktop/electron/lib/db-service.cjs` | `95e80ce7ea585be0` |
+| `desktop/electron/lib/fs-service.cjs` | `f69ee3e6cdf3f75e` |
+
+## 6) حالة git الفعلية لمجلد desktop
+
+```
+M desktop/electron/lib/installation-id-recovery.cjs
+?? desktop/backups/3.7.3.2.4.4-20261210-194835/
+?? desktop/backups/3.7.3.2.4.4-20261210-195742/
+?? desktop/backups/3.7.3.2.4.5-20261210-195945/
+?? desktop/docs/license-3.7.3.2.4-report.md
+?? desktop/docs/license-3.7.3.2.4-report.md.prev
+?? desktop/scripts/installation-id-reboot-check.mjs
+?? desktop/scripts/license-3.7.3.2.4-report.mjs
+?? desktop/tests/license/installation-id-final-3.7.3.2.4.5.test.mjs
+```
+
+## 7) ملخص ما يضمنه هذا الجزء
+
+- لا يُولَّد معرّف جديد ولا تبدأ فترة تفعيل جديدة عند فقدان الملف أو تلفه أو فشل فك حمايته: يُكتشف ويُحجب ويُعرض سبب واضح.
+- الملف التالف يُنسخ للحجر ولا يُحذف، وبيانات الترخيص وقاعدة القضايا والمرفقات لا تتغير بايتاً (اختبار بصمات).
+- الاسترداد الإداري فقط بحزمة موقَّعة من المالك مرتبطة بطلب (nonce) من الجهاز نفسه، ويعيد المعرّف الأصلي ويتحقق بقراءته من جديد.
+- حدود معلنة: الوحدات الأربع (قراءة/تحقق/ثبات/استرداد) مستقلة وغير مربوطة بإقلاع البرنامج وواجهته بعد؛ الربط وتوقيع الحزمة بأداة طرفية للمالك خارج نطاق هذه المهمة.
