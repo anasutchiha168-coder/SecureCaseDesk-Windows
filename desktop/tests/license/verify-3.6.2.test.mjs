@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.6.2: التحقق من الترخيص الجديد قبل أي تطبيق — قبول الصحيح ورفض المزوَّر/المعدَّل/غير المطابق/المنتهي/غير المصرح بالإصدار.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..',
 const read = (p) => fs.readFileSync(path.join(desktop, p), 'utf8');
 const DAY = 86400000;
 const T0 = Date.UTC(2026, 11, 10, 8, 0, 0);
-const K1 = S.generateOwnerKeyPair(); const K2 = S.generateOwnerKeyPair();
+const K1 = generateOwnerKeyPair(); const K2 = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
 const OTHER_ID = 'scd1-fedcba9876543210fedcba9876543210';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scd-362-'));

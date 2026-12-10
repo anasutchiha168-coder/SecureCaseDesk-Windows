@@ -48,14 +48,7 @@ function loadPublicKeys(file = KEYS_FILE, fsImpl = fs) {
   });
 }
 
-// أدوات المالك (لا تُستدعى من البرنامج): توليد زوج مفاتيح، توقيع، وتأكيد أن مسار المفتاح الخاص خارج المشروع.
-function generateOwnerKeyPair() {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-  return {
-    publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }),
-    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }),
-  };
-}
+// أدوات المالك (لا تُستدعى من البرنامج): توقيع، وتأكيد أن مسار المفتاح الخاص خارج المشروع.
 function signPlaintext(plaintext, privateKeyPem) {
   return crypto.sign(null, messageOf(plaintext), crypto.createPrivateKey(privateKeyPem)).toString('base64');
 }
@@ -68,5 +61,5 @@ function assertOutsideProject(file, projectRoot) {
 
 module.exports = {
   DOMAIN, KEYS_FILE, PRIVATE_MARKERS,
-  verifyOwnerSignature, loadPublicKeys, generateOwnerKeyPair, signPlaintext, assertOutsideProject,
+  verifyOwnerSignature, loadPublicKeys, signPlaintext, assertOutsideProject,
 };

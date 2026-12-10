@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.2.6: استعادة حالة التفعيل + الاسترداد الإداري — لا فترة جديدة، لا فقدان لبيانات النظام، ولا قبول لحزمة غير موقَّعة.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +25,7 @@ const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..',
 const code = (fn) => { try { fn(); } catch (e) { return e.code; } return null; };
 const acode = async (p) => { try { await p; } catch (e) { return e.code; } return null; };
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-const K1 = S.generateOwnerKeyPair(); const K2 = S.generateOwnerKeyPair();
+const K1 = generateOwnerKeyPair(); const K2 = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
 
 function env(over = {}) {

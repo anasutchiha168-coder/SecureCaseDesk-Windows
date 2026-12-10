@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.7.2.5: ربط flush/peek في خدمة الترخيص
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ const V = require('../../electron/lib/license-vault.cjs');
 const ID = require('../../electron/lib/installation-id.cjs');
 const { createLicenseService } = require('../../electron/lib/license-service.cjs');
 const T0 = Date.UTC(2026, 11, 10, 8); const HOUR = 3600000; const DAY = 86400000;
-const K = S.generateOwnerKeyPair(); const KEYS = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
+const K = generateOwnerKeyPair(); const KEYS = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
 
 function machine() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scd-3725-'));

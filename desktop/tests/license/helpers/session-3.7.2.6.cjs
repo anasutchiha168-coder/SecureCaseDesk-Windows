@@ -1,4 +1,5 @@
 'use strict';
+const { generateOwnerKeyPair } = require('../../../scripts/lib/owner-keygen.cjs');
 // عملية تشغيل حقيقية منفصلة: تُشغَّل ثم تنتهي (= إغلاق البرنامج). التخزين على القرص فقط، فلا حالة تُمرَّر بين العمليات.
 // الاستعمال: node session-3.7.2.6.cjs <dir> <nowMs> <action,action,...>
 const fs = require('node:fs');
@@ -23,7 +24,7 @@ const secure = {
 const svc = createLicenseService({
   userDataDir: ud, programDataDir: pd, secure, platform: 'linux', appVersion: '2.2.6',
   now: () => t, getMachineGuid: () => 'guid-3726-AAAAAAAA',
-  ownerKeys: () => [{ kid: 'k1', publicKeyPem: S.generateOwnerKeyPair().publicKeyPem }],
+  ownerKeys: () => [{ kid: 'k1', publicKeyPem: generateOwnerKeyPair().publicKeyPem }],
 });
 
 (async () => {

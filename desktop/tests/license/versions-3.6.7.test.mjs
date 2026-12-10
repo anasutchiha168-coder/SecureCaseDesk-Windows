@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -8,7 +9,7 @@ const L = require('../../scripts/lib/license-issuer.cjs');
 const V = require('../../electron/lib/license-verifier.cjs');
 const { createLicenseGate } = require('../../electron/lib/license-gate.cjs');
 
-const K = S.generateOwnerKeyPair(); const keys = [{ kid: 'k', publicKeyPem: K.publicKeyPem }];
+const K = generateOwnerKeyPair(); const keys = [{ kid: 'k', publicKeyPem: K.publicKeyPem }];
 const id = 'scd1-' + 'a'.repeat(32); const T = Date.UTC(2026, 11, 10);
 const issue = (version) => L.issueLicense({ privateKeyPem: K.privateKeyPem, keys, installationId: id, version, now: () => T });
 const check = (text, appVersion) => V.checkLicenseFile(text, { keys, installationId: id, appVersion, nowMs: T });

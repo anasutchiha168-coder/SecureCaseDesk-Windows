@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.7.1: حماية بيانات الترخيص المخزنة — فحص كل أماكن التخزين، لا نص عادي، كشف الحذف/التعديل، ولا صلاحية إضافية.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ const { createLicenseService } = require('../../electron/lib/license-service.cjs
 const { isReservedSecureName } = require('../../electron/lib/license-gate.cjs');
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DAY = 86400000; const T0 = Date.UTC(2026, 11, 10, 8);
-const K = S.generateOwnerKeyPair(); const KEYS = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
+const K = generateOwnerKeyPair(); const KEYS = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
 
 // «جهاز» كامل: ملفات حقيقية في ProgramData/userData + مراسٍ في الذاكرة (DPAPI/السجل) كما في اختبارات 3.6.9.
 async function machine() {

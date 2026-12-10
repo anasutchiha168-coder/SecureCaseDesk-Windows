@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.6.1: استقبال ملف الترخيص — اختيار وقراءة وفحص بنية دون المساس بالترخيص الحالي.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..',
 const read = (p) => fs.readFileSync(path.join(desktop, p), 'utf8');
 const T0 = Date.UTC(2026, 11, 10, 8, 0, 0);
 const ID1 = 'scd1-0123456789abcdef0123456789abcdef';
-const K = S.generateOwnerKeyPair();
+const K = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const code = (fn) => { try { fn(); } catch (e) { return e.code; } return null; };

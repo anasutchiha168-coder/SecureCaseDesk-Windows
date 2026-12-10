@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الخطوة 2.2 — الاسترداد بخزنة فارغة، وإعادة الربط بمعرّف جديد
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ const lib = (n) => require('../../electron/lib/' + n);
 const { createLicenseService } = lib('license-service.cjs');
 const RS = lib('license-restore.cjs'); const OS = lib('license-owner-signature.cjs'); const R = lib('license-record.cjs');
 const S = lib('license-storage.cjs'); const M = lib('license-migration.cjs');
-const K = OS.generateOwnerKeyPair(); const KEYS = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
+const K = generateOwnerKeyPair(); const KEYS = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
 const fake = { protect: (t) => 'P:' + Buffer.from(t).toString('base64'), unprotect: (b) => Buffer.from(b.slice(2), 'base64').toString() };
 
 function machine() {

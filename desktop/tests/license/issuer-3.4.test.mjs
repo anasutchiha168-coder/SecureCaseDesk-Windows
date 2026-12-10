@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.4: أداة المالك لإصدار التراخيص — فريدة، موقَّعة، بمدد وإصدارات مختلفة، والمفتاح الخاص لا يدخل المشروع ولا EXE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ const T0 = '2026-12-10T08:00:00.000Z';
 const ID1 = 'scd1-0123456789abcdef0123456789abcdef';
 const ID2 = 'scd1-fedcba9876543210fedcba9876543210';
 const ID3 = 'scd1-aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb';
-const K1 = S.generateOwnerKeyPair(); const K2 = S.generateOwnerKeyPair();
+const K1 = generateOwnerKeyPair(); const K2 = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
 const code = (fn) => { try { fn(); } catch (e) { return e.code; } return null; };
 const issue = (o = {}) => L.issueLicense({ privateKeyPem: K1.privateKeyPem, keys: KEYS, installationId: ID1, version: '2.2.6', issuedAt: T0, ...o });

@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.6.4: تجديد الترخيص قبل انتهائه — إضافة المدة إلى النهاية الحالية، منع التكرار، نسخة احتياطية، دفتر محمي.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ const read = (p) => fs.readFileSync(path.join(desktop, p), 'utf8');
 const DAY = 86400000;
 const T0 = Date.UTC(2026, 11, 10, 8, 0, 0);
 const iso = (ms) => new Date(ms).toISOString();
-const K1 = S.generateOwnerKeyPair(); const K2 = S.generateOwnerKeyPair();
+const K1 = generateOwnerKeyPair(); const K2 = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scd-364-'));
 let seq = 0;

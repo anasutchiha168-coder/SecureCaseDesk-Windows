@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.6.10: الاختبار الشامل للتجديد والتحكم بالإصدارات
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ const ID = require('../../electron/lib/installation-id.cjs');
 const L = require('../../scripts/lib/license-issuer.cjs');
 const { createLicenseService } = require('../../electron/lib/license-service.cjs');
 const DAY = 86400000; const T0 = Date.UTC(2026, 11, 10, 8);
-const K = S.generateOwnerKeyPair(); const FAKE = S.generateOwnerKeyPair();
+const K = generateOwnerKeyPair(); const FAKE = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
 
 async function machine() {

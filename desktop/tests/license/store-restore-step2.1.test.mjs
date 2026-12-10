@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الخطوة 2.1 — قبول الترخيص من التخزين الدائم بالشروط الأربعة فقط (قرار الخطوة 1)، وإلا استرداد إداري.
 // خدمة الترخيص الحقيقية على قرص مؤقت؛ DPAPI فقط يُحاكى بحامٍ عكسي (Linux).
 import test from 'node:test';
@@ -18,8 +19,8 @@ const S = lib('license-storage.cjs'); const M = lib('license-migration.cjs'); co
 const L = require(path.join(desktop, 'scripts/lib/license-issuer.cjs'));
 
 const DAY = 86400000; const T0 = Date.UTC(2026, 11, 10, 8, 0, 0); const iso = (ms) => new Date(ms).toISOString();
-const K1 = OS.generateOwnerKeyPair(); const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
-const K2 = OS.generateOwnerKeyPair(); const OTHER = [{ kid: 'k2', publicKeyPem: K2.publicKeyPem }];
+const K1 = generateOwnerKeyPair(); const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
+const K2 = generateOwnerKeyPair(); const OTHER = [{ kid: 'k2', publicKeyPem: K2.publicKeyPem }];
 const fake = { protect: (t) => 'P:' + Buffer.from(t, 'utf8').toString('base64'), unprotect: (b) => Buffer.from(b.slice(2), 'base64').toString('utf8') };
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const gens = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.gen')).sort() : []);

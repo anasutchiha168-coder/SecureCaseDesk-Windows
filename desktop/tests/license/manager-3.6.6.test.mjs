@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.6.6 — إصدار حقيقي عبر الأداة ثم قبوله بمحقِّق البرنامج.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ const S = require('../../electron/lib/license-owner-signature.cjs');
 const V = require('../../electron/lib/license-verifier.cjs');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scd-366-'));
-const K = S.generateOwnerKeyPair();
+const K = generateOwnerKeyPair();
 const keys = [{ kid: 'k1', publicKeyPem: K.publicKeyPem }];
 const key = path.join(dir, 'k.pem'); fs.writeFileSync(key, K.privateKeyPem);
 const id = 'scd1-' + 'a'.repeat(32);

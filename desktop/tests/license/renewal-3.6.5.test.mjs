@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.6.5: تجديد الترخيص بعد انتهاء الصلاحية — شاشة التجديد بدل الوظائف، قبول ترخيص المالك، إعادة التفعيل،
 // الحفاظ على قاعدة البيانات والمرفقات والسجلات، وبلا إعادة تثبيت.
 import test from 'node:test';
@@ -23,7 +24,7 @@ const read = (p) => fs.readFileSync(path.join(desktop, p), 'utf8');
 const DAY = 86400000; const HOUR = 3600000;
 const T0 = Date.UTC(2026, 11, 10, 8, 0, 0);
 const iso = (ms) => new Date(ms).toISOString();
-const K1 = S.generateOwnerKeyPair(); const K2 = S.generateOwnerKeyPair();
+const K1 = generateOwnerKeyPair(); const K2 = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scd-365-'));
 let seq = 0;

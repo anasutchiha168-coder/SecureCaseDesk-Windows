@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.2.5: حماية بيانات التفعيل — تعديل/حذف/تراجع/نسخ من جهاز آخر لا تمنح صلاحية جديدة، ولا مفتاح خاص في المشروع.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -201,7 +202,7 @@ test('فشل مغلق: لا مفتاح ولا مواضع متاحة ← خطأ �
 });
 
 test('توقيع المالك Ed25519: يُقبل الصحيح فقط، والمفتاح العام وحده في البرنامج', () => {
-  const k1 = S.generateOwnerKeyPair(); const k2 = S.generateOwnerKeyPair();
+  const k1 = generateOwnerKeyPair(); const k2 = generateOwnerKeyPair();
   const keys = [{ kid: 'k1', publicKeyPem: k1.publicKeyPem }];
   const e = env(); const plain = R.serialize(rec());
   const good = S.signPlaintext(plain, k1.privateKeyPem);
@@ -242,7 +243,7 @@ test('لا مفتاح خاص في المشروع: لا ماركر خاص داخ�
 test('أداة المالك ترفض حفظ المفتاح الخاص داخل المشروع', () => {
   assert.equal(code(() => S.assertOutsideProject('/proj/desktop/key.pem', '/proj')), 'OWNER_KEY_INSIDE_PROJECT');
   assert.equal(code(() => S.assertOutsideProject('/home/u/key.pem', '/proj')), null);
-  const k = S.generateOwnerKeyPair();
+  const k = generateOwnerKeyPair();
   assert.match(k.privateKeyPem, /PRIVATE KEY/); assert.ok(!/PRIVATE/.test(k.publicKeyPem));
 });
 

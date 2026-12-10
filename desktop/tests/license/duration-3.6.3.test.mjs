@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.6.3: مدة التجديد — مدد مختلفة، بداية صريحة، نهاية محسوبة تلقائياً، ولا سلطة للمستخدم على المدة.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +22,7 @@ const read = (p) => fs.readFileSync(path.join(desktop, p), 'utf8');
 const DAY = 86400000;
 const T0 = Date.UTC(2026, 11, 10, 8, 0, 0);
 const iso = (ms) => new Date(ms).toISOString();
-const K1 = S.generateOwnerKeyPair();
+const K1 = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scd-363-'));
 let seq = 0;

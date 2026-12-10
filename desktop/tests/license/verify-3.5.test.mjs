@@ -1,3 +1,4 @@
+import { generateOwnerKeyPair } from '../../scripts/lib/owner-keygen.cjs';
 // الجزء 3.5: التحقق من التراخيص بالتوقيع الرقمي داخل البرنامج — قبول الصحيح ورفض المزوَّر/المعدَّل/المنتهي/غير المطابق للجهاز/الإصدار.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ const T0 = Date.UTC(2026, 11, 10, 8, 0, 0);
 const T0ISO = new Date(T0).toISOString();
 const ID1 = 'scd1-0123456789abcdef0123456789abcdef';
 const ID2 = 'scd1-fedcba9876543210fedcba9876543210';
-const K1 = S.generateOwnerKeyPair(); const K2 = S.generateOwnerKeyPair();
+const K1 = generateOwnerKeyPair(); const K2 = generateOwnerKeyPair();
 const KEYS = [{ kid: 'k1', publicKeyPem: K1.publicKeyPem }];
 const code = (fn) => { try { fn(); } catch (e) { return e.code; } return null; };
 const issue = (o = {}) => L.issueLicense({ privateKeyPem: K1.privateKeyPem, keys: KEYS, installationId: ID1, version: '2.2.6', issuedAt: T0ISO, ...o });

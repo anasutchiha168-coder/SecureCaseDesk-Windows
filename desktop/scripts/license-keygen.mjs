@@ -14,7 +14,7 @@ const out = i > 0 ? process.argv[i + 1] : null;
 if (!out) { console.error('✗ حدّد --out <مسار المفتاح الخاص خارج المشروع>'); process.exit(2); }
 try { S.assertOutsideProject(out, path.resolve(desktop, '..')); } catch (e) { console.error('✗ ' + e.message); process.exit(1); }
 if (fs.existsSync(out)) { console.error('✗ الملف موجود مسبقاً؛ لن يُستبدل مفتاح خاص قائم: ' + out); process.exit(1); }
-const { publicKeyPem, privateKeyPem } = S.generateOwnerKeyPair();
+const { publicKeyPem, privateKeyPem } = require('./lib/owner-keygen.cjs').generateOwnerKeyPair();
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, privateKeyPem, { mode: 0o600, flag: 'wx' });
 const kf = S.KEYS_FILE;
