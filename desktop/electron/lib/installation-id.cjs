@@ -21,6 +21,16 @@ const REG_KEY = 'HKCU\\Software\\SecureCaseDesk';
 const REG_VALUE = 'InstallAnchor';
 
 const err = (code, msg) => new ScdError(code, msg);
+
+// 3.7.3.2.2 — توليد معرّف التثبيت والتحقق من صيغته
+const isValidInstallationId = (id) => typeof id === 'string' && ID_RE.test(id);
+
+function generateInstallationId(randomBytes = crypto.randomBytes) {
+  const bytes = randomBytes(16);
+  const id = Buffer.isBuffer(bytes) ? 'scd1-' + bytes.toString('hex') : null;
+  if (!isValidInstallationId(id)) throw err('INSTALLATION_ID_GENERATION_FAILED', 'تعذّر توليد معرّف التثبيت');
+  return id;
+}
 const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 // ── مراسٍ (كل مرساة: name, available(), read()→نص|null (يرمي إن تعذّرت), write(نص)) ──
@@ -86,7 +96,7 @@ const encode = (guid, id, mh, ts) => JSON.stringify({ v: SCHEMA, id, mh, ts, tag
 function parse(text, guid, mh) {
   let o;
   try { o = JSON.parse(text); } catch { return { ok: false, reason: 'format' }; }
-  if (!o || o.v !== SCHEMA || typeof o.id !== 'string' || !ID_RE.test(o.id) || typeof o.mh !== 'string' || !HEX64.test(o.mh)
+  if (!o || o.v !== SCHEMA || !isValidInstallationId(o.id) || typeof o.mh !== 'string' || !HEX64.test(o.mh)
     || typeof o.ts !== 'string' || !Number.isFinite(Date.parse(o.ts)) || typeof o.tag !== 'string' || !HEX64.test(o.tag)) {
     return { ok: false, reason: 'format' };
   }
@@ -141,7 +151,7 @@ function createInstallationIdentity(opts = {}) {
       throw err(onlyMachine ? 'INSTALLATION_ID_MACHINE_MISMATCH' : 'INSTALLATION_ID_TAMPERED',
         onlyMachine ? 'بيانات التثبيت تخص جهازاً آخر' : 'بيانات معرّف التثبيت تالفة أو معدَّلة');
     } else {
-      chosen = { id: 'scd1-' + rnd(16).toString('hex'), ts: new Date(Number(now())).toISOString() };
+      chosen = { id: generateInstallationId(rnd), ts: new Date(Number(now())).toISOString() };
       state = 'FRESH';
     }
 
@@ -167,5 +177,6 @@ function createInstallationIdentity(opts = {}) {
 
 module.exports = {
   createInstallationIdentity, secureAnchor, fileAnchor, registryAnchor, defaultMachineGuid,
+  generateInstallationId, isValidInstallationId,
   ID_RE, SECURE_KEY, REG_KEY, REG_VALUE, SCHEMA,
 };
