@@ -237,7 +237,7 @@ function createVaultStore(opts = {}) {
   const RECOVERABLE = Object.freeze(['LICENSE_TAMPERED', 'LICENSE_DELETED', 'LICENSE_ROLLBACK', 'LICENSE_SIGNATURE_INVALID', 'LICENSE_MISMATCH']);
   function recover(next, o = {}) {
     let broken = null;
-    try { inspect(); } catch (e) { broken = e; }
+    try { const i = inspect(); if (i.state === 'NONE' && o.orphan === true) broken = err('LICENSE_DELETED', 'بيانات الترخيص محذوفة'); } catch (e) { broken = e; }
     if (!broken) throw err('RECOVERY_NOT_NEEDED', 'الترخيص سليم؛ لا حاجة للاسترداد');
     if (!RECOVERABLE.includes(broken.code)) throw broken; // مفتاح غير متاح/مواضع غير قابلة للكتابة: مشكلة بيئة لا استرداد
     const plaintext = rec.serialize(next);

@@ -4,7 +4,7 @@
 //    node scripts/license-recover.mjs show  --request request.json
 //    node scripts/license-recover.mjs issue --key "C:\Users\<أنت>\SCD-owner-private.pem" --request request.json \
 //         --license-id TRIAL-AB12CD34 --owner "اسم المالك" --activated-at 2026-12-10T08:00:00.000Z [--days 30] [--version 2.2.6] \
-//         [--status ACTIVE] [--no-sign-record] --out recovery-package.json
+//         [--status ACTIVE] [--rebind] [--no-sign-record] --out recovery-package.json
 // مهم: --activated-at هو تاريخ التفعيل الأصلي من سجلك أنت (لا فترة جديدة). حقل lastKnown في الطلب غير موثوق (من جهاز العميل).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,7 +52,7 @@ if (cmd === 'show') {
   let pem; try { pem = fs.readFileSync(key, 'utf8'); } catch { die('تعذّرت قراءة المفتاح الخاص'); }
   let text;
   try {
-    text = RS.signRecoveryPackage({ installationId: q.installationId, nonce: q.nonce, issuedAt: new Date().toISOString(), record: recordText, recordSig: has('no-sign-record') ? null : S.signPlaintext(recordText, pem) }, pem);
+    text = RS.signRecoveryPackage({ installationId: q.installationId, nonce: q.nonce, issuedAt: new Date().toISOString(), record: recordText, rebind: has('rebind'), recordSig: has('no-sign-record') ? null : S.signPlaintext(recordText, pem) }, pem);
   } catch { die('فشل التوقيع: تأكد أن الملف مفتاح Ed25519 خاص صالح'); }
   if (fs.existsSync(out)) die('ملف الخرج موجود مسبقاً: ' + out);
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });

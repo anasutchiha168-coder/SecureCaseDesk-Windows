@@ -141,7 +141,29 @@ function createLicenseService(opts = {}) {
     read() { return refuseOrphan(bridgedVault.inspect()).record; },
     createExclusive(record, o) { refuseOrphan(bridgedVault.inspect()); const created = bridgedVault.createExclusive(record, o); if (created) safeBind(record, 'activation'); return created; },
     replace(next, o) { const out = bridgedVault.replace(next, o); safeBind(out, 'renewal'); return out; },
-    recover(next, o) { const out = bridgedVault.recover(next, o); safeBind(out && out.record, 'recovery'); return out; },
+    recover(next, o = {}) {
+      let orphan = false;
+      try { vault.inspect(); } catch (e) { orphan = e.code === 'LICENSE_DELETED'; }
+      // كل الفحوص قبل أي كتابة
+      const rebind = o.rebind === true;
+      let b = null; let unreadable = false;
+      try { b = binding.inspect().binding; } catch { unreadable = true; }
+      if (!rebind && (unreadable || (b && b.installationId !== next.installationId))) throw new ScdError('LICENSE_REBIND_REQUIRED', 'سجل الربط لا يخص هذا التثبيت؛ تلزم حزمة إعادة ربط موقَّعة من المالك');
+      if (b && b.installationId === next.installationId && b.firstActivatedAt !== next.activatedAt) throw new ScdError('LICENSE_BINDING_TAMPERED', 'تاريخ التفعيل الأول لا يطابق سجل الربط');
+      const issued = Date.parse(o.issuedAt) || 0;
+      if (rebind && Number(now()) < issued - 10 * 60 * 1000) throw new ScdError('CLOCK_ROLLBACK', 'تاريخ الجهاز أقدم من تاريخ إصدار الحزمة');
+      const out = bridgedVault.recover(next, { ...o, orphan });
+      if (!rebind) { safeBind(out.record, 'recovery'); return out; }
+      binding.reset(out.record);
+      try { ledger.inspect(); } catch {
+        const dir = path.join(userDataDir, 'license-quarantine', 'ledger-' + Number(now()));
+        fs.mkdirSync(dir, { recursive: true });
+        for (const s of ledgerSlots.records) { const t = s.read(); if (t) fs.writeFileSync(path.join(dir, s.name + '.txt'), t, 'utf8'); }
+        ledger.reset({ kind: 'RECOVERY', licenseId: out.record.licenseId, newUntil: out.record.validUntil });
+      }
+      if (clock) { const p = clock.peek(); if (!p.ok && p.code === 'CLOCK_MARK_TAMPERED') clock.reset(Math.max(Number(now()), issued)); }
+      return out;
+    },
   };
   // 3.7.3.4.3: التحقق من تطابق الترخيص والتثبيت (مصفوفة التصميم). الدفتر يُقرأ كسولاً لأنه يُنشأ لاحقاً في هذه الدالة.
   const bindingVerifier = createBindingVerifier({ getInstallationId, vault, binding, ledger: { has: (id) => ledger.has(id) }, now, logger });

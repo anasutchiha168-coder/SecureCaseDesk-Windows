@@ -75,7 +75,8 @@ function createClockGuard({ slots, getKeyMaterial, now = Date.now }) {
     if (present && !best) return { ok: false, code: 'CLOCK_MARK_TAMPERED', present, valid, usable: list.length };
     return { ok: true, state: present ? 'PRESENT' : 'ABSENT', time: best, present, valid, usable: list.length };
   }
-  return { check, tick, flush, peek };
+  const reset = (t) => { high = t; return save(t); }; // بعد إعادة ربط موقَّعة فقط
+  return { check, tick, flush, peek, reset };
 }
 
 module.exports = { createClockGuard, TOLERANCE, WRITE_EVERY };

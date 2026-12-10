@@ -180,7 +180,21 @@ function createBindingStore(opts = {}) {
   }
 
   const read = () => inspect().binding;
-  return { bind, read, inspect };
+  // إعادة ربط بحزمة موقَّعة فقط: تؤرشف القديم ثم تكتب ربطاً جديداً
+  function reset(record) {
+    const r = rec.parse(rec.serialize(record));
+    const id = getInstallationId();
+    if (r.installationId !== id) throw err('LICENSE_BINDING_MISMATCH', 'الترخيص يخص تثبيتاً آخر');
+    const k = key(); let top = 0;
+    for (const s of records.filter(avail)) {
+      const x = readSlot(s); if (x.st !== 'present') continue;
+      const u = unseal(x.text, k); if (u.ok) top = Math.max(top, u.rev);
+      for (const d of history || []) { try { fsImpl.mkdirSync(d, { recursive: true }); fsImpl.writeFileSync(path.join(d, 'replaced-' + sha256hex(x.text).slice(0, 16) + '.bind'), x.text, 'utf8'); } catch { log('warn', 'license-binding: تعذّرت الأرشفة'); } }
+    }
+    for (const s of markers.filter(avail)) { const x = readSlot(s); const m = x.st === 'present' ? parseMark(x.text, k) : null; if (m) top = Math.max(top, m.rev); }
+    writeAll({ schema: SCHEMA, installationId: id, licenseId: r.licenseId, recordSha256: sha256hex(rec.serialize(r)), firstActivatedAt: r.activatedAt, bindRev: top + 1, boundAt: new Date(Number(now())).toISOString() }, top + 1);
+  }
+  return { bind, read, inspect, reset };
 }
 
 function createDefaultBindingSlots({ userDataDir, programDataDir, secure, execFileSync, platform = process.platform, fsImpl = fs } = {}) {

@@ -34,10 +34,11 @@ const err = (code, msg) => new ScdError(code, msg);
 const isIso = (s) => typeof s === 'string' && Number.isFinite(Date.parse(s)) && new Date(s).toISOString() === s;
 
 // ── توقيع حزمة الاسترداد (نطاق توقيع مستقل عن توقيع الترخيص كي لا يُعاد استخدام أحدهما مكان الآخر) ──
-const recoveryMessage = (p) => Buffer.from(DOMAIN + JSON.stringify([p.installationId, p.nonce, p.issuedAt, p.record, p.recordSig || '']), 'utf8');
+const recoveryMessage = (p) => Buffer.from(DOMAIN + JSON.stringify([p.installationId, p.nonce, p.issuedAt, p.record, p.recordSig || '', ...(p.rebind === true ? ['REBIND'] : [])]), 'utf8');
 function signRecoveryPackage(fields, privateKeyPem) { // أداة المالك فقط
   const body = { v: 1, kind: PKG_KIND, installationId: fields.installationId, nonce: fields.nonce, issuedAt: fields.issuedAt, record: fields.record };
   if (fields.recordSig) body.recordSig = fields.recordSig;
+  if (fields.rebind === true) body.rebind = true;
   body.sig = crypto.sign(null, recoveryMessage(body), crypto.createPrivateKey(privateKeyPem)).toString('base64');
   return JSON.stringify(body, null, 2);
 }
@@ -161,7 +162,7 @@ function createRestoreManager(opts = {}) {
     let p; try { p = JSON.parse(text); } catch { throw err('RECOVERY_PACKAGE_INVALID', 'حزمة الاسترداد تالفة'); }
     const ok = p && typeof p === 'object' && p.v === 1 && p.kind === PKG_KIND && typeof p.installationId === 'string' && ID_RE.test(p.installationId)
       && typeof p.nonce === 'string' && NONCE_RE.test(p.nonce) && isIso(p.issuedAt) && typeof p.record === 'string' && p.record.length > 0
-      && (p.recordSig === undefined || (typeof p.recordSig === 'string' && B64.test(p.recordSig))) && typeof p.sig === 'string';
+      && (p.recordSig === undefined || (typeof p.recordSig === 'string' && B64.test(p.recordSig))) && typeof p.sig === 'string' && (p.rebind === undefined || p.rebind === true);
     if (!ok) throw err('RECOVERY_PACKAGE_INVALID', 'بنية حزمة الاسترداد غير صحيحة');
     return p;
   }
@@ -179,7 +180,7 @@ function createRestoreManager(opts = {}) {
     if (!verifyRecoverySignature(pkg, keysOf())) { audit('package-rejected', { why: 'signature' }); throw err('RECOVERY_SIGNATURE_INVALID', 'توقيع حزمة الاسترداد غير صالح'); }
     const record = rec.parse(pkg.record); // RECORD_INVALID عند أي خلل
     if (record.installationId !== id) throw err('RECOVERY_RECORD_MISMATCH', 'السجل في الحزمة يخص تثبيتاً آخر');
-    const out = store.recover(record, { ownerSig: pkg.recordSig || null, quarantine });
+    const out = store.recover(record, { ownerSig: pkg.recordSig || null, quarantine, rebind: pkg.rebind === true, issuedAt: pkg.issuedAt });
     clearPending();
     audit('recovered', { rev: out.rev, previous: out.previous }); // 3.7.1: لا تواريخ ترخيص في سجل نصي
     log('warn', `license-restore: administrative recovery applied (${out.previous})`);

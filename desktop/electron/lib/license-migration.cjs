@@ -81,13 +81,14 @@ function createLicenseMigration({ vault, store, getInstallationId, now = Date.no
   }
 
   // يحدّد ماذا سيحدث دون أي كتابة. يُستعمل في migrate() وللفحص المسبق.
-  function plan() {
+  function plan(authorized = false) {
     const L = readLegacy();
     if (L.kind === 'ERROR') return fail('LEGACY_UNREADABLE', L.code);
     if (L.kind === 'NONE') return { ok: true, action: 'NONE', status: 'NO_LEGACY_DATA', wrote: false };
     let id; try { id = getInstallationId(); } catch { id = null; }
     if (L.record.installationId !== id) return fail('LEGACY_MISMATCH', 'LICENSE_MISMATCH');
     const T = readTarget();
+    if (authorized) return { ok: true, action: 'WRITE', status: 'RECOVERED', L, T, wrote: false }; // استرداد موقَّع: جيل جديد
     if (T.kind === 'ERROR') return fail('TARGET_UNREADABLE', T.code); // لا نكتب فوق تخزين تالف: فشل مغلق
     if (T.kind === 'NONE') return { ok: true, action: 'WRITE', status: 'MIGRATED', L, T, wrote: false };
     const p = T.payload; const legacyHash = sha256hex(rec.serialize(L.record));
@@ -98,9 +99,9 @@ function createLicenseMigration({ vault, store, getInstallationId, now = Date.no
     return { ok: true, action: 'WRITE', status: 'REFRESHED', L, T, wrote: false };
   }
 
-  function migrate() {
+  function migrate(o = {}) {
     let pl;
-    try { pl = plan(); } catch (e) { return fail('MIGRATION_ERROR', (e && e.code) || 'INTERNAL'); }
+    try { pl = plan(o.authorized === true); } catch (e) { return fail('MIGRATION_ERROR', (e && e.code) || 'INTERNAL'); }
     if (!pl.ok) { log('warn', `license-migration: ${pl.status} (${pl.code}) — تبقى البيانات القديمة هي المعتمدة`); return pl; }
     if (pl.action !== 'WRITE') return { ok: true, status: pl.status, wrote: false, legacyUntouched: true };
     const { L } = pl;

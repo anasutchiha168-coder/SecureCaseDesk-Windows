@@ -64,7 +64,7 @@ function createStorageBackedVault({ vault, store, getInstallationId, now = Date.
     read() { return bridged.inspect().record; },
     createExclusive(record, o) { const created = vault.createExclusive(record, o); if (created) afterWrite(); return created; },
     replace(next, o) { const out = vault.replace(next, o); afterWrite(); return out; },
-    recover(next, o) { const out = vault.recover(next, o); afterWrite(); return out; },
+    recover(next, o) { const out = vault.recover(next, o); try { migration.migrate({ authorized: true }); } catch { /* يُعاد في المزامنة */ } afterWrite(); return out; },
   };
 
   const storage = {
