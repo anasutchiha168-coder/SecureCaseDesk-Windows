@@ -22,6 +22,7 @@ const { createLedger } = require('./license-ledger.cjs'); // الجزء 3.6.4
 const { createRenewalManager } = require('./license-renewal.cjs'); // الجزء 3.6.4
 const { createStorageBackedVault } = require('./license-storage-bridge.cjs'); // الجزء 3.7.3.3.4
 const { createMigrationStore, defaultStoreDir } = require('./license-migration.cjs'); // الجزء 3.7.3.3.3
+const { createBindingStore, createDefaultBindingSlots } = require('./license-binding.cjs'); // الجزء 3.7.3.4.2
 
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const OWNER_MIN = 2;
@@ -90,9 +91,21 @@ function createLicenseService(opts = {}) {
   const slots = opts.slots || V.createDefaultSlots({ userDataDir, programDataDir, installDir: opts.installDir, secure, execFileSync, platform });
   const rawVault = V.createVaultStore({ records: slots.records, markers: slots.markers, getKeyMaterial, getExpectedInstallationId: getInstallationId, ownerKeys, logger });
   // 3.7.3.3.4: ربط الترخيص بالتخزين الدائم المحمي. الخزنة تبقى مرجع السلامة؛ كل كتابة/قراءة تُزامَن مع التخزين الجديد دون أن يكسره فشله.
-  const { vault, storage: licenseStorage } = createStorageBackedVault({
+  const { vault: bridgedVault, storage: licenseStorage } = createStorageBackedVault({
     vault: rawVault, getInstallationId, now, logger, ...resolveLicenseStore({ opts, platform, programDataDir, userDataDir, execFileSync, logger }),
   });
+  // 3.7.3.4.2: سجل ربط الترخيص بمعرّف التثبيت. يُكتب بعد نجاح الخزنة فقط؛ فشله يُسجَّل ولا يغيّر نتيجة التفعيل/التجديد/الاسترداد ولا يمسّ الخزنة.
+  const bindingSlots = opts.bindingSlots || createDefaultBindingSlots({ userDataDir, programDataDir, secure, execFileSync, platform });
+  const binding = createBindingStore({ ...bindingSlots, getKeyMaterial, getInstallationId, now, logger });
+  const safeBind = (record, reason) => {
+    try { if (record) binding.bind(record, { reason }); } catch (e) { try { logger && logger.warn && logger.warn(`license-binding: ${(e && e.code) || 'ERROR'} (${reason})`); } catch { /* لا يكسر التدفق */ } }
+  };
+  const vault = {
+    ...bridgedVault,
+    createExclusive(record, o) { const created = bridgedVault.createExclusive(record, o); if (created) safeBind(record, 'activation'); return created; },
+    replace(next, o) { const out = bridgedVault.replace(next, o); safeBind(out, 'renewal'); return out; },
+    recover(next, o) { const out = bridgedVault.recover(next, o); safeBind(out && out.record, 'recovery'); return out; },
+  };
   const activation = createActivationManager({
     store: vault, getInstallationId, validateActivation: trialValidator, logger, now,
     buildRecord: P.createRecordBuilder({ appVersion }),
@@ -122,7 +135,7 @@ function createLicenseService(opts = {}) {
   // 3.7.2.5: واجهتان آمنتان لدورة التشغيل (لا ترميان استثناءً). flush = حفظ عند الإغلاق، peek = قراءة فقط عند الإقلاع.
   const flushClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.flush(); } catch { return { ok: false, code: 'CLOCK_FLUSH_FAILED' }; } };
   const peekClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.peek(); } catch { return { ok: false, code: 'CLOCK_PEEK_FAILED' }; } };
-  return { audit, identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
+  return { audit, identity, vault, binding, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };
