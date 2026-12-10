@@ -47,7 +47,8 @@
     "test:license-renewal": "node --test \"tests/license/renewal-3.6.4.test.mjs\" \"tests/license/renewal-3.6.5.test.mjs\"",
     "license:manager": "node scripts/license-manager.mjs",
     "test:license-storage-final": "node --test \"tests/license/license-final-3.7.3.3.5.test.mjs\"",
-    "test:license-binding": "node --test \"tests/license/license-binding-3.7.3.4.2.test.mjs\""
+    "test:license-binding": "node --test \"tests/license/license-binding-3.7.3.4.2.test.mjs\"",
+    "test:license-binding-verify": "node --test \"tests/license/license-binding-verify-3.7.3.4.3.test.mjs\""
   },
   "devDependencies": {
     "electron": "^37.0.0",

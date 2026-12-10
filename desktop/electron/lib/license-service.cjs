@@ -23,6 +23,7 @@ const { createRenewalManager } = require('./license-renewal.cjs'); // الجزء
 const { createStorageBackedVault } = require('./license-storage-bridge.cjs'); // الجزء 3.7.3.3.4
 const { createMigrationStore, defaultStoreDir } = require('./license-migration.cjs'); // الجزء 3.7.3.3.3
 const { createBindingStore, createDefaultBindingSlots } = require('./license-binding.cjs'); // الجزء 3.7.3.4.2
+const { createBindingVerifier } = require('./license-binding-verify.cjs'); // الجزء 3.7.3.4.3
 
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const OWNER_MIN = 2;
@@ -106,6 +107,8 @@ function createLicenseService(opts = {}) {
     replace(next, o) { const out = bridgedVault.replace(next, o); safeBind(out, 'renewal'); return out; },
     recover(next, o) { const out = bridgedVault.recover(next, o); safeBind(out && out.record, 'recovery'); return out; },
   };
+  // 3.7.3.4.3: التحقق من تطابق الترخيص والتثبيت (مصفوفة التصميم). الدفتر يُقرأ كسولاً لأنه يُنشأ لاحقاً في هذه الدالة.
+  const bindingVerifier = createBindingVerifier({ getInstallationId, vault, binding, ledger: { has: (id) => ledger.has(id) }, now, logger });
   const activation = createActivationManager({
     store: vault, getInstallationId, validateActivation: trialValidator, logger, now,
     buildRecord: P.createRecordBuilder({ appVersion }),
@@ -119,6 +122,7 @@ function createLicenseService(opts = {}) {
     appVersion, // 3.6.7
     clock,
     restore, activation, logger, now, timers: opts.timers, onChange: opts.onChange,
+    bindingCheck: (record) => bindingVerifier.verify({ record }), // 3.7.3.4.3
     getDisplayCode: () => identity.resolve().displayCode,
   });
   // 3.5: تحقق فقط (لا يكتب ولا يطبّق). الاستيراد والتجديد = 3.6.
@@ -135,7 +139,7 @@ function createLicenseService(opts = {}) {
   // 3.7.2.5: واجهتان آمنتان لدورة التشغيل (لا ترميان استثناءً). flush = حفظ عند الإغلاق، peek = قراءة فقط عند الإقلاع.
   const flushClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.flush(); } catch { return { ok: false, code: 'CLOCK_FLUSH_FAILED' }; } };
   const peekClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.peek(); } catch { return { ok: false, code: 'CLOCK_PEEK_FAILED' }; } };
-  return { audit, identity, vault, binding, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
+  return { audit, identity, vault, binding, bindingVerifier, verifyBinding: (o) => bindingVerifier.verify(o), activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock, storage: licenseStorage };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };

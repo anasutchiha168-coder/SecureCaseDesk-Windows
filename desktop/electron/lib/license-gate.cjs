@@ -12,12 +12,14 @@
 const { ScdError } = require('./errors.cjs');
 const periodApi = require('./license-period.cjs');
 const { STATE: RS } = require('./license-restore.cjs');
+const BM = require('./license-binding-verify.cjs').MESSAGES; // الجزء 3.7.3.4.3
 
 const REASON = Object.freeze({
   OK: 'OK', NOT_ACTIVATED: 'NOT_ACTIVATED', EXPIRED: 'EXPIRED', SUSPENDED: 'SUSPENDED', REVOKED: 'REVOKED',
   PERIOD_INVALID: 'PERIOD_INVALID', RECOVERY_REQUIRED: 'RECOVERY_REQUIRED', STORE_ERROR: 'STORE_ERROR',
   CLOCK_ROLLBACK: 'CLOCK_ROLLBACK',
   VERSION_NOT_ALLOWED: 'VERSION_NOT_ALLOWED',
+  BINDING_MISMATCH: 'BINDING_MISMATCH', BINDING_TAMPERED: 'BINDING_TAMPERED', BINDING_ORPHAN: 'BINDING_ORPHAN', BINDING_CHECK_FAILED: 'BINDING_CHECK_FAILED', // 3.7.3.4.3
 });
 const MESSAGES = Object.freeze({
   CLOCK_ROLLBACK: 'تاريخ الجهاز أقدم من آخر استخدام للبرنامج. اضبط التاريخ والوقت ثم اضغط إعادة المحاولة. بياناتك محفوظة.',
@@ -30,6 +32,16 @@ const MESSAGES = Object.freeze({
   PERIOD_INVALID: 'بيانات مدة الترخيص غير متسقة (عبث محتمل). لا يُمنح تشغيل ولا فترة جديدة؛ يلزم استرداد إداري.',
   RECOVERY_REQUIRED: 'بيانات التفعيل محذوفة أو تالفة. لا تُمنح فترة جديدة؛ أنشئ طلب استرداد وأرسله لمالك البرنامج.',
   STORE_ERROR: 'تعذّر التحقق من الترخيص على هذا الجهاز. لم يُحذف شيء من بياناتك؛ راجع مالك البرنامج.',
+  BINDING_MISMATCH: BM.LICENSE_BINDING_MISMATCH,
+  BINDING_TAMPERED: BM.LICENSE_BINDING_TAMPERED,
+  BINDING_ORPHAN: BM.LICENSE_BINDING_ORPHAN,
+  BINDING_CHECK_FAILED: BM.BINDING_CHECK_FAILED,
+});
+// 3.7.3.4.3: حالة المُتحقِّق ← سبب الرفض في البوابة (أي حالة غير معروفة = BINDING_CHECK_FAILED، فشل مغلق)
+const BINDING_REASON = Object.freeze({
+  LICENSE_BINDING_MISMATCH: REASON.BINDING_MISMATCH, LICENSE_BINDING_ORPHAN: REASON.BINDING_ORPHAN,
+  LICENSE_BINDING_TAMPERED: REASON.BINDING_TAMPERED, LICENSE_BINDING_DELETED: REASON.BINDING_TAMPERED,
+  LICENSE_BINDING_ROLLBACK: REASON.BINDING_TAMPERED, LICENSE_BINDING_INVALID: REASON.BINDING_TAMPERED,
 });
 
 // قنوات لا علاقة لها بالبيانات: متاحة دائماً (شاشة التفعيل تحتاجها).
@@ -67,6 +79,10 @@ function createLicenseGate(opts = {}) {
     if (r.state === RS.RECOVERY_REQUIRED) return deny(REASON.RECOVERY_REQUIRED, { code: r.code, canRequestRecovery: true });
     if (r.state !== RS.RESTORED && r.state !== RS.RESTORED_REPAIRED) return deny(REASON.STORE_ERROR, { code: r.code || 'STORE_UNREADABLE' });
     const record = r.record;
+    if (typeof opts.bindingCheck === 'function') { // 3.7.3.4.3: الترخيص يجب أن يطابق معرّف هذا التثبيت وسجل الربط
+      let bc; try { bc = opts.bindingCheck(record); } catch (e) { bc = { ok: false, status: 'BINDING_CHECK_FAILED', code: (e && e.code) || 'BINDING_CHECK_FAILED' }; }
+      if (!bc || bc.ok !== true) return deny(BINDING_REASON[bc && bc.status] || REASON.BINDING_CHECK_FAILED, { code: (bc && bc.code) || 'BINDING_CHECK_FAILED', record, canRequestRecovery: true });
+    }
     let time = Number(now());
     if (clock) {
       const c = clock.check(Date.parse(record.activatedAt));
