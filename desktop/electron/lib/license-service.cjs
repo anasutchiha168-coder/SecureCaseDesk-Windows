@@ -96,7 +96,10 @@ function createLicenseService(opts = {}) {
     vault, ledger, verify: (text) => verifyLicense(text), records: slots.records, backupDir: path.join(userDataDir, 'license-backups'), clock, logger, now,
   });
   const audit = require('./license-audit.cjs').attachAudit({ userDataDir, programDataDir, getKeyMaterial, getInstallationId, vault, gate, renewal, logger, now });
-  return { audit, identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal };
+  // 3.7.2.5: واجهتان آمنتان لدورة التشغيل (لا ترميان استثناءً). flush = حفظ عند الإغلاق، peek = قراءة فقط عند الإقلاع.
+  const flushClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.flush(); } catch { return { ok: false, code: 'CLOCK_FLUSH_FAILED' }; } };
+  const peekClock = () => { if (!clock) return { ok: false, code: 'CLOCK_DISABLED' }; try { return clock.peek(); } catch { return { ok: false, code: 'CLOCK_PEEK_FAILED' }; } };
+  return { audit, identity, vault, activation, restore, gate, programDataDir, verifyLicense, ledger, renewal, flushClock, peekClock };
 }
 
 module.exports = { createLicenseService, trialValidator, cleanOwnerName, defaultProgramDataDir, OWNER_MIN, OWNER_MAX };

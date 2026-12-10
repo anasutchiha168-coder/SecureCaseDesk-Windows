@@ -269,6 +269,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         logger.error('license: تعذّرت تهيئة خدمة الترخيص (' + (e && e.code ? e.code : 'INIT') + ')');
         licenseGate = createLockedGate(e && e.code ? e.code : 'LICENSE_INIT_FAILED');
       }
+      if (licenseSvc) { const pk = licenseSvc.peekClock(); logger.info('license: الساعة المحفوظة (3.7.2.5) — ' + (pk.ok ? pk.state : pk.code)); } // قراءة فقط، للسجل
       licenseGate.observe('launch'); // قراءة فقط: الإقلاع لا يبدأ العدّاد
       const ld = licenseGate.refresh();
       logger.info('license: ' + (ld.allowed ? 'مسموح' : 'مرفوض') + ' (' + ld.reason + ')');
@@ -277,7 +278,10 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         setTimeout(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(entryUrl()); }, 400);
       });
       licenseGate.watch(); // انتهاء الفترة أثناء الجلسة ← شاشة الترخيص
-      app.on('will-quit', () => licenseGate.stop());
+      app.on('will-quit', () => { // 3.7.2.5: حفظ آخر وقت موثوق عند الإغلاق
+        if (licenseSvc) { const fr = licenseSvc.flushClock(); logger.info('license: حفظ الساعة عند الإغلاق — ' + (fr.ok ? 'تم' : fr.code)); }
+        licenseGate.stop();
+      });
     } else logger.warn('license: وضع الفحص — لا تُخدم الواجهة الحقيقية ولا يُطبَّق الترخيص');
     const printer = createPrintService({ BrowserWindow, files, platform: process.platform });
     app.on('will-quit', () => { files.purgeCache(); });
