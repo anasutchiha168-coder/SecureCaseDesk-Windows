@@ -2,6 +2,9 @@
 
 كل إصدار جديد يُثبَّت فوق السابق ويحتفظ بالبيانات (%APPDATA%\SecureCaseDesk).
 
+## 2.2.10 — 2026-12-11
+- auto release run 12
+
 ## 2.2.9 — 2026-12-11
 - auto release run 10
 
