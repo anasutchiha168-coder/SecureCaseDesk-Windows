@@ -7,7 +7,7 @@
   var N = window.SCDNotice, bridge = window.scd;
   if (!N || !bridge || typeof bridge.invoke !== 'function') return;
   var POLL_MS = 60000, PLACE_MS = 700, STORE = 'scd_license_notice_v1', Z = 2147483000;
-  var SETTINGS_RE = /\/settings\/?$/, LOGOUT_LABEL = 'تسجيل الخروج';
+  var SETTINGS_RE = /\/settings\/?$/, LOGOUT_LABEL = 'تسجيل الخروج', SETTINGS_ID = 'scd-settings-logout'; // 3.8.2: معرّف زر الخروج في صفحة الإعدادات فقط
   var COLORS = { ok: ['#0d0d0f', '#c9a24a'], info: ['#3a2f0b', '#e0b84c'], warn: ['#55280a', '#ff9f43'], urgent: ['#5c1111', '#ff6b6b'], expired: ['#5c1111', '#ff6b6b'] };
   var FONT = 'Cairo, "Segoe UI", Tahoma, Arial, sans-serif';
   var renewMsg = '', renewReady = false;
@@ -50,8 +50,18 @@
   }
   function findLogout() {
     if (typeof document.querySelectorAll !== 'function') return null;
-    var i, list = document.querySelectorAll('[aria-label="' + LOGOUT_LABEL + '"]');
-    for (i = 0; i < list.length; i++) if (shown(list[i])) return list[i];
+    var i, list;
+    // 3.8.2: الرئيسية فيها زر خروج أيقونة فقط بنفس الوصف؛ لذا: (1) المعرّف الخاص بزر الإعدادات أولاً،
+    // (2) ثم زر بالوصف نفسه بشرط أن يحمل نص «تسجيل الخروج» ظاهراً (زر الرئيسية أيقونة بلا نص فيُستبعد).
+    try {
+      var byId = typeof document.getElementById === 'function' ? document.getElementById(SETTINGS_ID) : null;
+      if (byId && shown(byId)) return byId;
+    } catch (x) { /* */ }
+    list = document.querySelectorAll('[aria-label="' + LOGOUT_LABEL + '"]');
+    for (i = 0; i < list.length; i++) {
+      if (String(list[i].textContent || '').indexOf(LOGOUT_LABEL) === -1) continue; // زر أيقونة فقط (رأس الرئيسية)
+      if (shown(list[i])) return list[i];
+    }
     if (!onSettings()) return null; // الاحتياط النصي مقيَّد بمسار /settings
     list = document.querySelectorAll('div,span'); // احتياط: نص الزر نفسه
     for (i = 0; i < list.length; i++) {
@@ -179,7 +189,7 @@
         .catch(function () { /* لا يكسر الواجهة */ });
     } catch (e) { return Promise.resolve(); }
   }
-  window.__scdLicenseNotice = { refresh: refresh, place: place, version: '3.8.1' };
+  window.__scdLicenseNotice = { refresh: refresh, place: place, version: '3.8.2' };
   document.addEventListener('keydown', function (e) { if (e && e.key === 'Escape' && modal && modal.remove) { modal.remove(); modal = null; } });
   window.addEventListener('focus', refresh);
   setInterval(refresh, POLL_MS);

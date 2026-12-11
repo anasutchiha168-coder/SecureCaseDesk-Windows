@@ -267,7 +267,7 @@ export default function SettingsScreen() {
         </Group>
 
         <FadeIn delay={270}>
-          <PressableScale onPress={confirmLogout} accessibilityRole="button" accessibilityLabel="تسجيل الخروج"
+          <PressableScale onPress={confirmLogout} accessibilityRole="button" accessibilityLabel="تسجيل الخروج" nativeID="scd-settings-logout"
             style={{ marginTop: 24, flexDirection: ROW, alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 16, backgroundColor: tint(Pal.red, 0.1), borderWidth: 1, borderColor: tint(Pal.red, 0.45) }}>
             <LogOut color={Pal.red} size={20} />
             <Text style={[Type.h3, { color: Pal.red }]}>تسجيل الخروج</Text>

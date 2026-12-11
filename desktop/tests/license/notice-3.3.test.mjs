@@ -126,7 +126,7 @@ function fakeDom(statusFn, pathname = '/settings') {
   const all = (n, acc = []) => { acc.push(n); n.children.forEach((c) => all(c, acc)); return acc; };
   // شجرة الإعدادات: ScrollView (overflow auto) > المحتوى > [رأس، مجموعة، غلاف زر الخروج > زر]
   const scroller = mk('div'); scroller.style.overflowY = 'auto'; const content = mk('div'); const header = mk('div'); const group = mk('div');
-  const logoutWrap = mk('div'); const logoutBtn = mk('div'); logoutBtn.attrs['aria-label'] = 'تسجيل الخروج'; logoutWrap.appendChild(logoutBtn);
+  const logoutWrap = mk('div'); const logoutBtn = mk('div'); logoutBtn.attrs['aria-label'] = 'تسجيل الخروج'; logoutBtn._t = 'تسجيل الخروج'; logoutWrap.appendChild(logoutBtn); // 3.8.2: زر الإعدادات يحمل نصاً
   scroller.appendChild(content); [header, group, logoutWrap].forEach((x) => content.appendChild(x)); body.appendChild(scroller);
   const doc = { createElement: mk, body, addEventListener() {}, querySelectorAll: (sel) => all(body).filter((n) => sel === '[aria-label="تسجيل الخروج"]' ? n.attrs['aria-label'] === 'تسجيل الخروج' : sel === 'div,span' ? (n.tag === 'div' || n.tag === 'span') : false) };
   const sb = { document: doc, setInterval: (f, ms) => intervals.push([f, ms]), Promise,
@@ -204,4 +204,28 @@ test('ثوابت: القنوات متطابقة، السكربتات بلا inne
   const html = read('electron/license-gate/index.html'); for (const id of ['id="remaining"', 'id="renewal"', 'id="btnExport"', '/notice-core.js']) assert.ok(html.includes(id), id);
   assert.ok(!/<script(?![^>]*\bsrc=)/i.test(html), 'لا سكربت inline (CSP)');
   assert.ok(read('electron/main.cjs').includes('injectLicenseBanner(win.webContents'));
+});
+
+// 3.8.2: رأس الصفحة الرئيسية فيه زر خروج «أيقونة فقط» بنفس الوصف؛ يجب ألا تظهر البطاقة هناك.
+test('3.8.2 بطاقة الترخيص لا تظهر في الرئيسية بجوار زر الخروج الأيقوني، وتظهر في الإعدادات فقط', async () => {
+  const m = machine(); await activate(m);
+  const dom = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())), '/');
+  const homeHeader = dom.sb.document.createElement('div'); const homeLogout = dom.sb.document.createElement('div');
+  homeLogout.attrs['aria-label'] = 'تسجيل الخروج'; homeHeader.appendChild(homeLogout); dom.body.children.unshift(homeHeader); homeHeader.parentNode = dom.body;
+  dom.logoutWrap.children[0].visible = false; // تبويب الإعدادات مخفي، الرئيسية ظاهرة
+  await run33(dom); tick(dom);
+  const root = dom.find(dom.body, (n) => n.attrs.id === 'scd-license-notice');
+  assert.equal(root.filter((n) => n.parentNode).length, 0, 'لا بطاقة في الرئيسية');
+  assert.equal(homeHeader.children.length, 1, 'رأس الرئيسية لم يتغير');
+  dom.logoutWrap.children[0].visible = true; tick(dom); // فتح الإعدادات
+  const r = dom.find(dom.body, (n) => n.attrs.id === 'scd-license-notice')[0];
+  assert.ok(r && r.parentNode === dom.content, 'البطاقة داخل الإعدادات');
+  assert.equal(dom.content.children.indexOf(r), dom.content.children.indexOf(dom.logoutWrap) - 1);
+});
+
+test('3.8.2 زر خروج الإعدادات يحمل المعرّف scd-settings-logout وزر الرئيسية لا يحمله', () => {
+  const st = fs.readFileSync(new URL('../../../src/app/(tabs)/settings.tsx', import.meta.url), 'utf8');
+  const home = fs.readFileSync(new URL('../../../src/app/(tabs)/index.tsx', import.meta.url), 'utf8');
+  assert.equal((st.match(/nativeID="scd-settings-logout"/g) || []).length, 1);
+  assert.ok(!home.includes('scd-settings-logout'));
 });
