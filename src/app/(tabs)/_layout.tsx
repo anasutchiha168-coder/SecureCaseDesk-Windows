@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Tabs, Redirect, useSegments, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, FolderOpen, Users, FileText, Settings, UserPlus, ShieldCheck, BarChart3 } from 'lucide-react-native';
+import { Home, FolderOpen, Users, FileText, Settings, UserPlus, ShieldCheck, BarChart3, Search, ListChecks, Sparkles } from 'lucide-react-native';
 import { View, Animated, Easing } from 'react-native';
 import { Colors, Palette, tint } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
@@ -19,7 +19,7 @@ function TabIcon({ focused, children }: { focused: boolean; children: React.Reac
     return () => a.stop();
   }, [focused, v]);
   return (
-    <View style={{ width: 46, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 40, height: 28, alignItems: 'center', justifyContent: 'center' }}>
       <Animated.View pointerEvents="none" style={{
         position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 14,
         backgroundColor: tint(Palette.cyan, 0.14), borderWidth: 1, borderColor: tint(Palette.cyan, 0.4),
@@ -83,7 +83,7 @@ export default function TabLayout() {
         },
         tabBarLabelStyle: {
           fontFamily: 'Cairo_500Medium',
-          fontSize: 10.5,
+          fontSize: 9.5,
         },
       }}
     >
@@ -126,6 +126,33 @@ export default function TabLayout() {
           tabBarLabel: 'التقارير', // قصير كي لا يزدحم الشريط؛ العنوان الكامل في رأس الشاشة وقائمة سطح المكتب
           href: show('reports'),
           tabBarIcon: ({ color, focused }) => <TabIcon focused={focused}><BarChart3 color={color} size={21} /></TabIcon>,
+        }}
+      />
+      <Tabs.Screen
+        name="ai-search"
+        options={{
+          title: 'البحث الذكي',
+          tabBarLabel: 'بحث ذكي', // قصير كي لا يزدحم الشريط
+          href: show('ai-search'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused}><Search color={color} size={21} /></TabIcon>,
+        }}
+      />
+      <Tabs.Screen
+        name="ai-summary"
+        options={{
+          title: 'التلخيص الذكي',
+          tabBarLabel: 'تلخيص', // قصير كي لا يزدحم الشريط
+          href: show('ai-summary'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused}><ListChecks color={color} size={21} /></TabIcon>,
+        }}
+      />
+      <Tabs.Screen
+        name="ai-drafting"
+        options={{
+          title: 'المساعد في صياغة المستندات',
+          tabBarLabel: 'صياغة', // قصير كي لا يزدحم الشريط
+          href: show('ai-drafting'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused}><Sparkles color={color} size={21} /></TabIcon>,
         }}
       />
       <Tabs.Screen

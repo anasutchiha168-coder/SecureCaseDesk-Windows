@@ -434,7 +434,7 @@ describe('11.5 — فحوص مصدرية (static) لحدود الذكاء الا
   // تُحذف التعليقات قبل الفحص كي لا تُحتسب كلمات التوثيق كاستخدام فعلي.
   const read = (p: string) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1');
   const aiFiles = readdirSync(aiDir).filter((f) => f.endsWith('.ts')).map((f) => join(aiDir, f));
-  const screens = readdirSync('src/app').filter((f) => /^ai-.*\.tsx$/.test(f)).map((f) => join('src/app', f));
+  const screens = ['src/app', 'src/app/(tabs)'].flatMap((d) => readdirSync(d).filter((f) => /^ai-.*\.tsx$/.test(f)).map((f) => join(d, f)));
   const runtimeFiles = aiFiles.filter((f) => /-runtime\.ts$/.test(f));
   const pureFiles = aiFiles.filter((f) => !/-runtime\.ts$/.test(f));
 
@@ -486,7 +486,7 @@ describe('11.5 — فحوص مصدرية (static) لحدود الذكاء الا
     for (const o of ops) assert.ok(AUDIT_OPERATION_LABELS[o], 'تسمية ناقصة: ' + o);
   });
   test('زر إنشاء المذكرة لا يمرّر النص عبر مسار التنقل (لا params ولا query)', () => {
-    const src = read('src/app/ai-drafting.tsx');
+    const src = read('src/app/(tabs)/ai-drafting.tsx');
     assert.ok(/stashMemoPrefill|getMemoHandoff/.test(src));
     for (const m of src.matchAll(/router\.(?:push|replace|navigate)\(([^)]*)\)/g)) assert.ok(!/params|\?|body|text|draft/i.test(m[1]), m[0]);
   });

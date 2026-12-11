@@ -24,7 +24,7 @@ export type Permission =
   | 'ai.use'
   | 'ai.manage';
 
-export type TabName = 'index' | 'cases' | 'detainees' | 'memos' | 'reports' | 'settings' | 'users' | 'audit';
+export type TabName = 'index' | 'cases' | 'detainees' | 'memos' | 'reports' | 'settings' | 'users' | 'audit' | 'ai-search' | 'ai-summary' | 'ai-drafting';
 
 export const ROLES: { key: Role; label: string; description: string }[] = [
   { key: 'admin', label: 'مدير النظام', description: 'صلاحيات كاملة على الوحدات المصرح بها' },
@@ -62,6 +62,9 @@ const TAB_PERMISSION: Record<TabName, Permission | null> = {
   settings: null,
   users: 'users.manage',
   audit: 'audit.view',
+  'ai-search': 'ai.use',
+  'ai-summary': 'ai.use',
+  'ai-drafting': 'ai.use', // وتتطلب أيضاً memos.view (انظر canAccessTab)
 };
 
 export function normalizeRole(role: string | null | undefined): Role | null {
@@ -89,6 +92,7 @@ export function canAccessTab(role: string | null | undefined, tab: string): bool
   if (!Object.prototype.hasOwnProperty.call(TAB_PERMISSION, tab)) return true;
   const perm = TAB_PERMISSION[tab as TabName];
   if (perm === null) return true;
+  if (tab === 'ai-drafting' && !can(role, 'memos.view')) return false;
   return can(role, perm);
 }
 

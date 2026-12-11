@@ -5,7 +5,7 @@ import { View, Text, ScrollView, Alert, Pressable, ActivityIndicator, Linking, S
 import { runProtectionTest } from '@/security/protection-test';
 import { runAuditProtectionTest } from '@/security/audit-protection-test';
 import {
-  LogOut, FileText, Sparkles, Search, ListChecks, ShieldCheck, ChevronLeft, UserRound, Building2, Lock, Database, KeyRound,
+  LogOut, Sparkles, ShieldCheck, ChevronLeft, UserRound, Building2, Lock, Database, KeyRound,
   ScrollText, Palette as PaletteIcon, Languages, WifiOff, Info, FlaskConical, BarChart3, Eye, HardDriveDownload,
   Mail, Copyright, Fingerprint,
 } from 'lucide-react-native'; // SECURECASEDESK_PHASE11_S1
@@ -167,7 +167,7 @@ export default function SettingsScreen() {
   const tabs = Object.keys(TAB_NAMES).filter((t) => canAccessTab(role, t));
   const aiUse = can(role, 'ai.use');
   const aiManage = can(role, 'ai.manage');
-  const showAi = aiUse || aiManage;
+  const showAi = aiManage; // البحث/التلخيص/الصياغة انتقلت إلى الشريط السفلي
   const showSecurity = can(role, 'audit.view') || can(role, 'audit.verify');
 
   return (
@@ -227,9 +227,6 @@ export default function SettingsScreen() {
         {/* الذكاء الاصطناعي */}
         {showAi ? (
           <Group title="الذكاء الاصطناعي" hint="اختياري ويخضع للصلاحيات والخصوصية" delay={120}>
-            {aiUse ? <SettingRow icon={Search} title="البحث الذكي" color={Pal.cyan} onPress={() => go('/ai-search')} /> : null /* SECURECASEDESK_PHASE11_S2 */}
-            {aiUse ? <SettingRow icon={ListChecks} title="التلخيص الذكي" color={Pal.cyan} onPress={() => go('/ai-summary')} /> : null /* SECURECASEDESK_PHASE11_S3 */}
-            {aiUse && can(role, 'memos.view') ? <SettingRow icon={FileText} title="المساعد في صياغة المستندات" color={Pal.gold} onPress={() => go('/ai-drafting')} /> : null /* SECURECASEDESK_PHASE11_S4 */}
             {aiManage ? <SettingRow icon={Sparkles} title="إعدادات الذكاء الاصطناعي" color={Pal.purple} onPress={() => go('/ai-settings')} /> : null}
             {aiManage ? <SettingRow icon={Eye} title="فحص خصوصية الذكاء الاصطناعي" color={Pal.purple} onPress={() => go('/ai-privacy')} last /> : null /* SECURECASEDESK_PHASE11_S5 */}
           </Group>

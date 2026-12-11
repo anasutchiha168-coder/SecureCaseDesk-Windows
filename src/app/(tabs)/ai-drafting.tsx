@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { X, Sparkles, ListChecks, Check, Ban, Share2, FilePlus } from 'lucide-react-native';
+import { Sparkles, ListChecks, Check, Ban, Share2, FilePlus } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
 import { can } from '@/security/permissions';
 import { Colors, Radius, Fonts, FontSizes } from '@/constants/theme';
@@ -170,7 +170,7 @@ export default function AiDraftingScreen() {
 
   const header = (
     <View style={styles.header}>
-      <Pressable style={styles.iconBtn} onPress={() => router.back()}><X size={20} color={Colors.textPrimary} /></Pressable>
+      <View style={styles.iconBtn} />
       <Text style={styles.title}>المساعد في صياغة المستندات</Text>
       <View style={styles.iconBtn} />
     </View>

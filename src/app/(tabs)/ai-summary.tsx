@@ -7,8 +7,8 @@ import {
   View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator, Alert, TextInput, Share, Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { X, Sparkles, FileText, FolderOpen, ListChecks, Check, Ban, Share2 } from 'lucide-react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { Sparkles, FileText, FolderOpen, ListChecks, Check, Ban, Share2 } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
 import { can } from '@/security/permissions';
 import { Colors, Radius, Fonts, FontSizes } from '@/constants/theme';
@@ -37,7 +37,6 @@ function errText(e: unknown): string {
 }
 
 export default function AiSummaryScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ kind?: string; id?: string }>();
   const { user } = useAuth();
   const allowed = !!user && can(user.role, 'ai.use');
@@ -89,6 +88,14 @@ export default function AiSummaryScreen() {
   const clearOutput = useCallback(() => {
     setPrepared(null); setResult(null); setDraft(null); setEditText(''); setFinalText(null);
   }, []);
+
+  // SCD_AI_TABS_PARAMS: التبويب يبقى مفتوحاً، فأي اختيار جديد قادم من البحث يستبدل السابق.
+  useEffect(() => {
+    if (!params.id || !params.kind) return;
+    setKind(params.kind === 'memo' ? 'memo' : 'case');
+    setSelected(null);
+    clearOutput();
+  }, [params.id, params.kind]);
 
   const choose = (it: SummaryTargetItem) => { clearOutput(); setSelected({ kind: it.kind, id: it.id, title: it.title }); };
 
@@ -144,7 +151,7 @@ export default function AiSummaryScreen() {
 
   const header = (
     <View style={styles.header}>
-      <Pressable style={styles.iconBtn} onPress={() => router.back()}><X size={20} color={Colors.textPrimary} /></Pressable>
+      <View style={styles.iconBtn} />
       <Text style={styles.title}>التلخيص الذكي</Text>
       <View style={styles.iconBtn} />
     </View>
