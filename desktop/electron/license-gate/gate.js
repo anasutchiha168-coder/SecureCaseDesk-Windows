@@ -15,10 +15,26 @@
   function showError(e) { var el = $('error'); el.textContent = e ? clean(e.message || e) : ''; el.hidden = !e; }
   function busy(on) { ['btnActivate', 'btnRequest', 'btnApply', 'btnRetry', 'btnExport', 'btnRenewal', 'btnRenewalApply'].forEach(function (id) { $(id).disabled = on; }); }
 
+  function showId(id) {
+    if (id === undefined) return;
+    var box = $('renewalIdBox');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'renewalIdBox';
+      var t = document.createElement('p'); t.textContent = '\u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u062a\u062c\u062f\u064a\u062f (\u0623\u0631\u0633\u0644\u0647 \u0644\u0644\u0645\u0627\u0644\u0643)';
+      var i = document.createElement('input'); i.type = 'text'; i.readOnly = true; i.dir = 'ltr'; i.style.width = '100%';
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = '\u0646\u0633\u062e';
+      b.addEventListener('click', function () { i.select(); if (document.execCommand('copy')) b.textContent = '\u062a\u0645 \u0627\u0644\u0646\u0633\u062e'; });
+      box.appendChild(t); box.appendChild(i); box.appendChild(b);
+      $('info').parentNode.insertBefore(box, $('info').nextSibling);
+    }
+    box.hidden = !id; box.querySelector('input').value = id || '';
+  }
+
   function render(s) {
     $('title').textContent = TITLES[s.reason] || TITLES.STORE_ERROR;
     $('message').textContent = s.message || '';
     $('displayCode').textContent = s.displayCode || '—';
+    showId(s.renewalId);
     $('ownerName').textContent = s.ownerName || '—';
     $('activatedAt').textContent = fmt(s.activatedAt);
     $('validUntil').textContent = fmt(s.validUntil);

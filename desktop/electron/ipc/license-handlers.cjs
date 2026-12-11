@@ -15,7 +15,7 @@ function registerLicense(add, ctx) {
   const rst = () => { if (!L.restore) throw new ScdError('RECOVERY_UNAVAILABLE', 'خدمة الاسترداد غير متاحة على هذا الجهاز'); return L.restore; };
   const win = () => { const w = ctx.getWindow && ctx.getWindow(); return w && !w.isDestroyed() ? w : undefined; };
 
-  add('scd:license:status', none, () => L.gate.status());
+  add('scd:license:status', none, () => { const s = L.gate.status(); const id = L.gate.renewalId ? L.gate.renewalId() : null; return id ? { ...s, renewalId: id } : s; });
 
   // 3.3: تصدير نسخة احتياطية خام بعد انتهاء الترخيص. القناة مفتوحة (بادئة scd:license:) وتُرفض أثناء سريان الترخيص.
   add('scd:license:export-backup', none, async () => {

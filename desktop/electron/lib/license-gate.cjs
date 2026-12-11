@@ -186,7 +186,7 @@ function createLicenseGate(opts = {}) {
   function observe(event) { try { activation.observe && activation.observe(event); } catch { /* قراءة فقط */ } }
   const onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
-  return { refresh, isAllowed, guardChannel, guardPayload, status, activate, observe, watch, stop, onChange, current: () => decision };
+  return { refresh, isAllowed, guardChannel, guardPayload, status, activate, observe, watch, stop, onChange, current: () => decision, renewalId: () => (decision && decision.record ? decision.record.installationId : null) };
 }
 
 // بوابة مغلقة دائماً (عند تعذّر بناء خدمة الترخيص نفسها): فشل مغلق دون كسر الإقلاع.

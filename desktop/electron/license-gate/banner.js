@@ -71,6 +71,14 @@
           .catch(function (e) { renewReady = false; renewMsg = String((e && e.message) || 'فشل').replace(/^\[[A-Z_]+\]\s*/, ''); })
           .then(function () { rn.disabled = false; rr.textContent = renewMsg; });
       });
+      if (st.renewalId) {
+        var idBox = mk('input', { width: '100%', boxSizing: 'border-box', marginTop: '8px', background: '#17171a', color: '#f2f2f2', border: '1px solid #26262b', borderRadius: '8px', padding: '5px', fontSize: '11px', direction: 'ltr' });
+        idBox.readOnly = true; idBox.value = st.renewalId;
+        var cp = mk('button', { marginTop: '6px', background: 'transparent', color: '#f2f2f2', border: '1px solid #26262b', borderRadius: '8px', padding: '5px 14px', cursor: 'pointer', fontFamily: FONT }, '\u0646\u0633\u062e');
+        cp.addEventListener('click', function () { idBox.select(); if (document.execCommand('copy')) cp.textContent = '\u062a\u0645 \u0627\u0644\u0646\u0633\u062e'; });
+        p.appendChild(mk('div', { marginTop: '8px' }, '\u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u062a\u062c\u062f\u064a\u062f (\u0623\u0631\u0633\u0644\u0647 \u0644\u0644\u0645\u0627\u0644\u0643)'));
+        p.appendChild(idBox); p.appendChild(cp);
+      }
       p.appendChild(rn);
       // 3.6.4: زر «تطبيق التجديد» يظهر فقط بعد تحقق ناجح؛ المدة تُضاف إلى تاريخ الانتهاء الحالي.
       if (renewReady) {
