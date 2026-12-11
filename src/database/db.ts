@@ -6,6 +6,7 @@ import { initAuditSchema } from './audit-schema';
 import { initSyncSchema } from './sync-schema';
 import { initPersonsSchema } from './persons-schema';
 import { initCaseHistorySchema, migrateCasesSchema } from '../modules/cases/cases-schema';
+import { initCorrespondenceSchema, migrateLegacyCaseCorrespondence } from '../modules/correspondence/correspondence-schema';
 import { initAttachmentsSchema } from '../modules/attachments/attachments-schema';
 import { fsFile } from '@/modules/backup/fs-uri'; // SECURECASEDESK_FILE_URI_FIX
 
@@ -424,6 +425,10 @@ export async function initDatabase() {
   // ===== المرحلة 3: سجل تعديل القضايا (للإلحاق فقط) =====
   await initCaseHistorySchema(database);
   await migrateCasesSchema(database); // CASES_V2: أعمدة الصلح والصادر والوارد + الجهات + إجراء الإحالة (قبل التدقيق ليلتقط المشغلات الأعمدة الجديدة)
+
+  // ===== الصادر والوارد (نظام المراسلات): جدول مستقل + ترحيل حقول القضايا القديمة مرة واحدة (قبل التدقيق ليلتقط مشغلاته) =====
+  await initCorrespondenceSchema(database);
+  await migrateLegacyCaseCorrespondence(database);
 
   // ===== v2.2 / وحدة المحتجزين / القسم 2: الأشخاص وفترات الاحتجاز (قبل التدقيق ليلتقط مشغلاتها) =====
   await initPersonsSchema(database);

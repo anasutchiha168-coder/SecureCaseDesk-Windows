@@ -27,6 +27,10 @@ const AUDIT_TABLE_FIELDS: Record<string, string[]> = {
     'recipient_organization', 'subject', 'body',
     'linked_case_id', 'status', 'created_by'
   ],
+  correspondence: [
+    'direction', 'ref_number', 'entity', 'subject', 'doc_date', 'summary', 'linked_case_id',
+    'reply_to_id', 'priority', 'status', 'cancel_reason', 'created_by', 'updated_by'
+  ],
   detainees: [
     'reference_number', 'full_name', 'category_id',
     'admission_date', 'release_date', 'alleged_offense',

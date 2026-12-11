@@ -24,6 +24,7 @@ import {
 import { Timeline, CompareRow, type TimelineItem } from '@/components/ui/Timeline';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { FadeIn } from '@/components/ui/Motion';
+import CaseCorrespondenceList from '@/components/correspondence/CaseCorrespondenceList'; // SECURECASEDESK_CORRESPONDENCE_V1
 
 interface DepartmentItem { id: string; name: string }
 type SortMode = 'newest' | 'oldest' | 'number';
@@ -94,6 +95,8 @@ function CaseDetails({ item, dept, officerName, session, canEdit, canStatus, can
   canEdit: boolean; canStatus: boolean; canRefer: boolean; historyVersion: number;
   onAction: (a: CaseAction) => void; onClose: () => void;
 }) {
+  const { user: authUser } = useAuth();
+  const role = authUser?.role;
   const [tab, setTab] = useState<DetailTab>('overview');
   const [history, setHistory] = useState<CaseHistoryItem[] | null>(null);
   const [hErr, setHErr] = useState(false);
@@ -211,9 +214,16 @@ function CaseDetails({ item, dept, officerName, session, canEdit, canStatus, can
 
           {tab === 'docs' ? (
             <View style={{ gap: 12 }}>
-              {docBlock('الصادر', ArrowUpRight, Palette.blue, item.outgoing_entity, item.outgoing_number, item.outgoing_date, item.outgoing_subject)}
-              {docBlock('الوارد', Inbox, Palette.green, item.incoming_entity, item.incoming_number, item.incoming_date, item.incoming_subject)}
-              {canEdit && !archived ? <Btn label="تسجيل / تعديل الصادر والوارد" icon={FileText} variant="ghost" onPress={() => onAction('edit')} /> : null}
+              {/* SECURECASEDESK_CORRESPONDENCE_V1: المعاملات الآن في جدول مستقل (عدد غير محدود)؛ الحقول القديمة تُعرض فقط إن بقيت فيها بيانات. */}
+              <CaseCorrespondenceList caseId={item.id} session={session} role={role} onNavigate={onClose} />
+              {item.outgoing_entity || item.outgoing_number || item.outgoing_subject || item.outgoing_date != null || item.incoming_entity || item.incoming_number || item.incoming_subject || item.incoming_date != null ? (
+                <View style={{ gap: 12 }}>
+                  <SectionTitle title="بيانات قديمة (قبل نظام الصادر والوارد)" top={8} />
+                  {docBlock('الصادر', ArrowUpRight, Palette.blue, item.outgoing_entity, item.outgoing_number, item.outgoing_date, item.outgoing_subject)}
+                  {docBlock('الوارد', Inbox, Palette.green, item.incoming_entity, item.incoming_number, item.incoming_date, item.incoming_subject)}
+                  {canEdit && !archived ? <Btn label="تعديل البيانات القديمة" icon={FileText} variant="ghost" onPress={() => onAction('edit')} /> : null}
+                </View>
+              ) : null}
             </View>
           ) : null}
 

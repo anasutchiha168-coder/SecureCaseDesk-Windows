@@ -50,6 +50,7 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   departments: 'الأقسام',
   cases: 'القضايا',
   memos: 'المذكرات',
+  correspondence: 'الصادر والوارد',
   memo_types: 'أنواع المذكرات',
   persons: 'الأشخاص',
   detainees: 'المحتجزون',

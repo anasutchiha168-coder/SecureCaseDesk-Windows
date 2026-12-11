@@ -12,6 +12,8 @@ export type Permission =
   | 'cases.refer'
   | 'memos.view'
   | 'memos.manage'
+  | 'correspondence.view'
+  | 'correspondence.manage'
   | 'detainees.view'
   | 'detainees.manage'
   | 'detainees.correct'
@@ -24,7 +26,7 @@ export type Permission =
   | 'ai.use'
   | 'ai.manage';
 
-export type TabName = 'index' | 'cases' | 'detainees' | 'memos' | 'reports' | 'settings' | 'users' | 'audit' | 'ai-search' | 'ai-summary' | 'ai-drafting';
+export type TabName = 'index' | 'cases' | 'detainees' | 'memos' | 'correspondence' | 'reports' | 'settings' | 'users' | 'audit' | 'ai-search' | 'ai-summary' | 'ai-drafting';
 
 export const ROLES: { key: Role; label: string; description: string }[] = [
   { key: 'admin', label: 'مدير النظام', description: 'صلاحيات كاملة على الوحدات المصرح بها' },
@@ -40,15 +42,15 @@ export const ROLES: { key: Role; label: string; description: string }[] = [
 // ملاحظة: صلاحيات المحقق والمشاهد مؤقتة وتحاكي ما يعمل الآن، وستُراجع في المرحلة 7.
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: [
-    'dashboard.view', 'cases.view', 'cases.manage', 'cases.add', 'cases.edit', 'cases.status', 'cases.refer', 'memos.view', 'memos.manage',
+    'dashboard.view', 'cases.view', 'cases.manage', 'cases.add', 'cases.edit', 'cases.status', 'cases.refer', 'memos.view', 'memos.manage', 'correspondence.view', 'correspondence.manage',
     'detainees.view', 'detainees.manage', 'detainees.correct', 'users.manage', 'attachments.admin',
     'audit.view', 'audit.verify', 'audit.sync', 'backup.manage', 'ai.use', 'ai.manage',
   ],
   investigator: [
     'dashboard.view', 'cases.view', 'cases.manage', 'cases.add', 'cases.edit', 'cases.status', 'cases.refer',
-    'memos.view', 'memos.manage', 'detainees.view', 'ai.use',
+    'memos.view', 'memos.manage', 'correspondence.view', 'correspondence.manage', 'detainees.view', 'ai.use',
   ],
-  viewer: ['dashboard.view', 'cases.view', 'memos.view', 'detainees.view', 'ai.use'],
+  viewer: ['dashboard.view', 'cases.view', 'memos.view', 'correspondence.view', 'detainees.view', 'ai.use'],
   detention_viewer: ['dashboard.view', 'detainees.view'],
 };
 
@@ -58,6 +60,7 @@ const TAB_PERMISSION: Record<TabName, Permission | null> = {
   cases: 'cases.view',
   detainees: 'detainees.view',
   memos: 'memos.view',
+  correspondence: 'correspondence.view',
   reports: 'dashboard.view', // تبويب التقارير: كل تقرير داخله مقيّد بصلاحيته (reports.service)
   settings: null,
   users: 'users.manage',
@@ -97,7 +100,7 @@ export function canAccessTab(role: string | null | undefined, tab: string): bool
 }
 
 export function firstAllowedTab(role: string | null | undefined): TabName {
-  const order: TabName[] = ['index', 'detainees', 'cases', 'memos', 'users', 'audit', 'settings'];
+  const order: TabName[] = ['index', 'detainees', 'cases', 'memos', 'correspondence', 'users', 'audit', 'settings'];
   return order.find((t) => canAccessTab(role, t)) ?? 'settings';
 }
 

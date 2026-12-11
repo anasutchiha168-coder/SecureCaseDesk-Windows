@@ -18,7 +18,7 @@ const SCREENS = [
   'index', 'setup', 'security-check', 'audit-report', 'audit-sync',
   'ai-privacy', 'ai-settings',
   'detainees-import', 'detainees-instructions',
-  '(tabs)/index', '(tabs)/cases', '(tabs)/detainees', '(tabs)/memos', '(tabs)/reports', '(tabs)/ai-search', '(tabs)/ai-summary', '(tabs)/ai-drafting', '(tabs)/users', '(tabs)/audit', '(tabs)/settings',
+  '(tabs)/index', '(tabs)/cases', '(tabs)/detainees', '(tabs)/memos', '(tabs)/correspondence', '(tabs)/reports', '(tabs)/ai-search', '(tabs)/ai-summary', '(tabs)/ai-drafting', '(tabs)/users', '(tabs)/audit', '(tabs)/settings',
 ];
 
 test('كل الشاشات المتوقعة (' + SCREENS.length + ') موجودة', () => {
