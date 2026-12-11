@@ -112,49 +112,80 @@ test('التصدير: وجهة داخل بيانات البرنامج أو غي�
   assert.deepEqual(m.hashes(), before);
 });
 
-// DOM مزيّف صغير يكفي لتشغيل banner.js كما هو
-function fakeDom(statusFn) {
-  const mk = (tag) => ({ tag, children: [], style: {}, attrs: {}, _t: '', ls: {}, parentNode: null,
-    set textContent(v) { this._t = String(v); this.children = []; }, get textContent() { return this._t + this.children.map((c) => c.textContent).join(' '); },
-    appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+// DOM مزيّف صغير يكفي لتشغيل banner.js كما هو (3.8: يدعم المسار وشجرة الإعدادات: scroller > content > [..., logoutWrap])
+function fakeDom(statusFn, pathname = '/settings') {
+  const mk = (tag) => ({ tag, children: [], style: {}, attrs: {}, _t: '', ls: {}, parentNode: null, visible: true,
+    set textContent(v) { this._t = String(v); this.children.forEach((c) => { c.parentNode = null; }); this.children = []; }, get textContent() { return this._t + this.children.map((c) => c.textContent).join(' '); },
+    get parentElement() { return this.parentNode; }, get firstElementChild() { return this.children[0] || null; },
+    appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.children.push(c); return c; },
+    insertBefore(c, ref) { if (c.parentNode) c.remove(); const i = ref ? this.children.indexOf(ref) : -1; c.parentNode = this; if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; },
     remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((x) => x !== this); this.parentNode = null; },
+    getClientRects() { return this.visible ? [{}] : []; },
     setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { (this.ls[t] ||= []).push(f); }, click() { (this.ls.click || []).forEach((f) => f({})); }, focus() {} });
   const body = mk('body'); const store = {}; const intervals = [];
-  const sb = { document: { createElement: mk, body, addEventListener() {} }, setInterval: (f, ms) => intervals.push([f, ms]), Promise,
-    window: { scd: { invoke: async (ch) => { if (ch !== 'scd:license:status') throw new Error('unexpected ' + ch); return statusFn(); } }, addEventListener() {}, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } } };
+  const all = (n, acc = []) => { acc.push(n); n.children.forEach((c) => all(c, acc)); return acc; };
+  // شجرة الإعدادات: ScrollView (overflow auto) > المحتوى > [رأس، مجموعة، غلاف زر الخروج > زر]
+  const scroller = mk('div'); scroller.style.overflowY = 'auto'; const content = mk('div'); const header = mk('div'); const group = mk('div');
+  const logoutWrap = mk('div'); const logoutBtn = mk('div'); logoutBtn.attrs['aria-label'] = 'تسجيل الخروج'; logoutWrap.appendChild(logoutBtn);
+  scroller.appendChild(content); [header, group, logoutWrap].forEach((x) => content.appendChild(x)); body.appendChild(scroller);
+  const doc = { createElement: mk, body, addEventListener() {}, querySelectorAll: (sel) => all(body).filter((n) => sel === '[aria-label="تسجيل الخروج"]' ? n.attrs['aria-label'] === 'تسجيل الخروج' : sel === 'div,span' ? (n.tag === 'div' || n.tag === 'span') : false) };
+  const sb = { document: doc, setInterval: (f, ms) => intervals.push([f, ms]), Promise,
+    window: { location: { pathname }, getComputedStyle: (el) => ({ overflowY: el.style.overflowY || 'visible' }), scd: { invoke: async (ch) => { if (ch !== 'scd:license:status') throw new Error('unexpected ' + ch); return statusFn(); } }, addEventListener() {}, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } } };
   sb.window.document = sb.document; sb.window.setInterval = sb.setInterval; sb.self = sb.window; sb.window.window = sb.window;
   const find = (n, pred, acc = []) => { if (pred(n)) acc.push(n); n.children.forEach((c) => find(c, pred, acc)); return acc; };
-  return { sb, body, store, intervals, find, text: () => body.textContent };
+  return { sb, body, content, header, group, logoutWrap, store, intervals, find, text: () => body.textContent, setPath: (p) => { sb.window.location.pathname = p; } };
 }
 const run33 = (dom) => { vm.createContext(dom.sb); vm.runInContext(loadSource(), dom.sb); return new Promise((r) => setImmediate(r)); };
+const tick = (dom) => dom.intervals.filter((i) => i[1] === 700).forEach((i) => i[0]()); // يحاكي مؤقّت التموضع
 
-test('شارة الواجهة: الأيام المتبقية وتاريخ الانتهاء، تنبيه عند الاقتراب مرة يومياً، وإخفاء وإعادة ظهور', async () => {
+test('3.8 بطاقة الترخيص داخل الإعدادات فقط: تظهر قبل زر الخروج، وتختفي خارج /settings، ولا شارة عائمة', async () => {
+  const m = machine(); await activate(m);
+  const dom = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())), '/settings'); await run33(dom);
+  const root = dom.find(dom.body, (n) => n.attrs.id === 'scd-license-notice')[0];
+  assert.ok(root, 'البطاقة مُنشأة'); assert.equal(root.parentNode, dom.content, 'داخل محتوى صفحة الإعدادات');
+  assert.deepEqual(dom.content.children.map((c) => c), [dom.header, dom.group, root, dom.logoutWrap], 'قبل غلاف زر تسجيل الخروج مباشرة');
+  assert.match(root.textContent, /الترخيص: 30 يوماً/); assert.match(root.textContent, /المالك/); assert.match(root.textContent, /رقم الترخيص/); assert.match(root.textContent, /ينتهي في/);
+  assert.equal(dom.find(dom.body, (n) => n.tag === 'button' && n._t === 'تجديد الترخيص').length, 1, 'خيار التجديد داخل البطاقة');
+  assert.equal(dom.find(root, (n) => n._t === 'إخفاء').length, 0, 'لا زر إخفاء (لم تعد شارة عائمة)');
+  assert.equal(dom.find(dom.body, (n) => n.style.position === 'fixed').length, 0, 'لا عنصر عائم ثابت على الشاشة');
+  // تنقّل إلى تبويب آخر ← تُزال؛ رجوع إلى الإعدادات ← تعود في الموضع نفسه
+  dom.setPath('/cases'); tick(dom); assert.equal(root.parentNode, null, 'خارج الإعدادات: لا تظهر');
+  assert.equal(dom.find(dom.body, (n) => n.attrs.id === 'scd-license-notice').length, 0);
+  dom.setPath('/settings'); tick(dom); assert.equal(root.parentNode, dom.content); assert.equal(dom.content.children.indexOf(root), dom.content.children.indexOf(dom.logoutWrap) - 1);
+  dom.setPath('/settings/'); tick(dom); assert.equal(root.parentNode, dom.content, 'المسار مع شرطة أخيرة');
+  tick(dom); tick(dom); assert.equal(dom.content.children.filter((c) => c === root).length, 1, 'لا تكرار عند التموضع المتكرر');
+  // تبويب الإعدادات مخفي (display:none) ← لا تُدرج؛ لا ينهار التطبيق
+  const dom3 = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())), '/settings');
+  dom3.logoutWrap.children[0].visible = false; await run33(dom3);
+  assert.equal(dom3.find(dom3.body, (n) => n.attrs.id === 'scd-license-notice').filter((n) => n.parentNode).length, 0, 'زر الخروج غير ظاهر ← لا إدراج');
+  // الصفحة الرئيسية من البداية: لا شيء
+  const dom4 = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())), '/'); await run33(dom4);
+  assert.equal(dom4.find(dom4.body, (n) => n.attrs.id === 'scd-license-notice').filter((n) => n.parentNode).length, 0, 'الرئيسية: لا بطاقة');
+  assert.deepEqual(dom.intervals.map((i) => i[1]).sort((a, b) => a - b), [700, 60000]);
+});
+
+test('3.8 اقتراب الانتهاء: النافذة اليومية باقية مرة واحدة، والبطاقة داخل الإعدادات تعرض التنبيه بلا إخفاء', async () => {
   const m = machine(); await activate(m);
   m.clock.set(T0 + 27.5 * DAY); // متبقٍ 3 أيام تقريباً ← warn
-  const dom = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())));
+  const dom = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())), '/settings');
   await run33(dom);
   const root = dom.find(dom.body, (n) => n.attrs.id === 'scd-license-notice')[0];
-  assert.ok(root, 'الجذر مُنشأ'); assert.match(dom.text(), /الترخيص: 3 أيام/); assert.match(dom.text(), /ينتهي في/); assert.match(dom.text(), /2026/);
-  assert.match(dom.text(), /تنبيه: الترخيص على وشك الانتهاء/);
+  assert.ok(root && root.parentNode === dom.content);
+  assert.match(root.textContent, /الترخيص: 3 أيام/); assert.match(root.textContent, /ينتهي في/); assert.match(root.textContent, /2026/);
+  assert.match(root.textContent, /تنبيه: الترخيص على وشك الانتهاء/);
   const dlg = dom.find(dom.body, (n) => n.attrs.role === 'alertdialog'); assert.equal(dlg.length, 1, 'نافذة التنبيه اليومية');
   const okBtn = dom.find(dlg[0], (n) => n.tag === 'button')[0]; okBtn.click();
   assert.equal(dom.find(dom.body, (n) => n.attrs.role === 'alertdialog').length, 0);
   assert.ok(Object.values(dom.store)[0].startsWith('warn:'), 'سُجّل أنها عُرضت اليوم');
-  const hide = dom.find(root, (n) => n.tag === 'button' && n._t === 'إخفاء')[0]; hide.click();
-  assert.equal(dom.find(root, (n) => n._t === 'إخفاء').length, 0, 'اللوحة أُخفيت وبقيت الشارة');
-  assert.match(root.textContent, /الترخيص: 3 أيام/);
-  const chip = dom.find(root, (n) => n.tag === 'button')[0]; chip.click();
-  assert.match(root.textContent, /المالك/); assert.match(root.textContent, /رقم الترخيص/);
   const dom2 = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status()))); dom2.store.scd_license_notice_v1 = Object.values(dom.store)[0];
   await run33(dom2); assert.equal(dom2.find(dom2.body, (n) => n.attrs.role === 'alertdialog').length, 0, 'لا تكرار في اليوم نفسه');
 });
 
-test('شارة الواجهة: ترخيص بعيد الانتهاء = شارة هادئة بلا لوحة ولا نافذة، والحقن لا يتم دون سريان الترخيص', async () => {
+test('شارة الواجهة: ترخيص بعيد الانتهاء = بطاقة هادئة بلا نافذة، والحقن لا يتم دون سريان الترخيص', async () => {
   const m = machine(); await activate(m);
   const dom = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status()))); await run33(dom);
   assert.match(dom.text(), /الترخيص: 30 يوماً/); assert.equal(dom.find(dom.body, (n) => n.attrs.role === 'alertdialog').length, 0);
-  assert.equal(dom.find(dom.body, (n) => n._t === 'إخفاء').length, 0, 'لا لوحة تلقائية عند الأمان');
-  assert.deepEqual(dom.intervals.map((i) => i[1]), [60000]);
+  assert.equal(dom.find(dom.body, (n) => n._t === 'إخفاء').length, 0);
   const calls = []; const wc = { isDestroyed: () => false, getURL: () => 'app://bundle/', executeJavaScript: async (s) => calls.push(s.length) };
   assert.equal(await injectLicenseBanner(wc, m.svc.gate, {}), true); assert.equal(calls.length, 1);
   m.clock.set(T0 + 31 * DAY);
