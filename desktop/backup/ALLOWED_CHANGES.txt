@@ -66,3 +66,7 @@ src/app/(tabs)/_layout.tsx
 src/app/(tabs)/settings.tsx
 
 src/app/reports.tsx
+src/app/ai-search.tsx
+src/app/ai-summary.tsx
+src/app/ai-drafting.tsx
+tests/ai-final.test.ts
