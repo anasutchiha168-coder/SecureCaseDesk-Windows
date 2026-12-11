@@ -17,7 +17,7 @@ test('الشاشات الثلاث داخل (tabs) ولا نسخة قديمة خ�
 });
 test('معلنة في الشريط وتخضع للصلاحيات', () => {
   const l = read('src/app/(tabs)/_layout.tsx');
-  for (const n of NAMES) assert.match(l, new RegExp('name="' + n + '"[\\s\\S]*?href: show\\(\'' + n + '\\'\\)'));
+  for (const n of NAMES) assert.match(l, new RegExp('name="' + n + '"[\\s\\S]*?href: show\\(\'' + n + '\'\\)'));
 });
 test('الصلاحيات: ai.use للثلاثة، والصياغة تتطلب memos.view أيضاً', () => {
   for (const n of NAMES) {
