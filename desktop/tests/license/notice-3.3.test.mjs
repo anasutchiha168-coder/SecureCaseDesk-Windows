@@ -149,18 +149,18 @@ test('3.8 بطاقة الترخيص داخل الإعدادات فقط: تظهر
   assert.equal(dom.find(root, (n) => n._t === 'إخفاء').length, 0, 'لا زر إخفاء (لم تعد شارة عائمة)');
   assert.equal(dom.find(dom.body, (n) => n.style.position === 'fixed').length, 0, 'لا عنصر عائم ثابت على الشاشة');
   // تنقّل إلى تبويب آخر ← تُزال؛ رجوع إلى الإعدادات ← تعود في الموضع نفسه
-  dom.setPath('/cases'); tick(dom); assert.equal(root.parentNode, null, 'خارج الإعدادات: لا تظهر');
+  dom.logoutWrap.children[0].visible = false; tick(dom); assert.equal(root.parentNode, null, 'تبويب الإعدادات مخفي: لا تظهر'); dom.logoutWrap.children[0].visible = true;
   assert.equal(dom.find(dom.body, (n) => n.attrs.id === 'scd-license-notice').length, 0);
-  dom.setPath('/settings'); tick(dom); assert.equal(root.parentNode, dom.content); assert.equal(dom.content.children.indexOf(root), dom.content.children.indexOf(dom.logoutWrap) - 1);
-  dom.setPath('/settings/'); tick(dom); assert.equal(root.parentNode, dom.content, 'المسار مع شرطة أخيرة');
+  tick(dom); assert.equal(root.parentNode, dom.content); assert.equal(dom.content.children.indexOf(root), dom.content.children.indexOf(dom.logoutWrap) - 1);
+  dom.setPath('/anything'); tick(dom); assert.equal(root.parentNode, dom.content, 'لا يعتمد على المسار');
   tick(dom); tick(dom); assert.equal(dom.content.children.filter((c) => c === root).length, 1, 'لا تكرار عند التموضع المتكرر');
   // تبويب الإعدادات مخفي (display:none) ← لا تُدرج؛ لا ينهار التطبيق
   const dom3 = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())), '/settings');
   dom3.logoutWrap.children[0].visible = false; await run33(dom3);
   assert.equal(dom3.find(dom3.body, (n) => n.attrs.id === 'scd-license-notice').filter((n) => n.parentNode).length, 0, 'زر الخروج غير ظاهر ← لا إدراج');
   // الصفحة الرئيسية من البداية: لا شيء
-  const dom4 = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())), '/'); await run33(dom4);
-  assert.equal(dom4.find(dom4.body, (n) => n.attrs.id === 'scd-license-notice').filter((n) => n.parentNode).length, 0, 'الرئيسية: لا بطاقة');
+  const dom4 = fakeDom(() => JSON.parse(JSON.stringify(m.svc.gate.status())), '/'); dom4.logoutWrap.children[0].visible = false; await run33(dom4);
+  assert.equal(dom4.find(dom4.body, (n) => n.attrs.id === 'scd-license-notice').filter((n) => n.parentNode).length, 0, 'صفحة لا يظهر فيها زر الخروج: لا بطاقة');
   assert.deepEqual(dom.intervals.map((i) => i[1]).sort((a, b) => a - b), [700, 60000]);
 });
 

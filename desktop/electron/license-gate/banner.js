@@ -1,5 +1,5 @@
 // الجزء 3.3 / 3.8 — بطاقة الترخيص داخل تبويب «الإعدادات» (تُحقن من العملية الرئيسية بعد notice-core.js وفقط عند سريان الترخيص).
-// 3.8: لا شارة عائمة دائمة؛ البطاقة تظهر داخل صفحة الإعدادات فقط (مسار /settings) وتُزال عند مغادرتها. نافذة التنبيه اليومية عند اقتراب الانتهاء (3 أيام فأقل) باقية.
+// 3.8/3.8.1: لا شارة عائمة دائمة؛ البطاقة تظهر داخل صفحة الإعدادات فقط: كلما كان زر «تسجيل الخروج» ظاهراً (لا يعتمد على المسار)، وتُزال عند إخفائه. نافذة التنبيه اليومية عند اقتراب الانتهاء (3 أيام فأقل) باقية.
 // بلا HTML خام ولا تقييم نصوص: النصوص عبر textContent والأنماط عبر CSSOM (متوافقة مع CSP الإنتاج). للقراءة فقط: لا تغيّر أي حالة ولا تمسّ src.
 (function () {
   'use strict';
@@ -11,7 +11,7 @@
   var COLORS = { ok: ['#0d0d0f', '#c9a24a'], info: ['#3a2f0b', '#e0b84c'], warn: ['#55280a', '#ff9f43'], urgent: ['#5c1111', '#ff6b6b'], expired: ['#5c1111', '#ff6b6b'] };
   var FONT = 'Cairo, "Segoe UI", Tahoma, Arial, sans-serif';
   var renewMsg = '', renewReady = false;
-  var st = null, note = null, holder = null, hasContent = false, lastRef = null, lastContent = null, modal = null;
+  var st = null, note = null, holder = null, hasContent = false, lastRef = null, lastContent = null, lastEl = null, modal = null;
 
   function mk(tag, css, text) {
     var e = document.createElement(tag);
@@ -28,7 +28,7 @@
     holder = mk('div', { direction: 'rtl', marginTop: '20px', marginBottom: '4px', fontFamily: FONT, fontSize: '13px' });
     holder.setAttribute('id', 'scd-license-notice');
   }
-  function detach() { if (holder && holder.parentNode && holder.remove) holder.remove(); lastRef = null; lastContent = null; }
+  function detach() { if (holder && holder.parentNode && holder.remove) holder.remove(); lastRef = null; lastContent = null; lastEl = null; }
   function clear() { hasContent = false; if (holder) holder.textContent = ''; detach(); if (modal && modal.remove) modal.remove(); modal = null; }
   function row(label, value) {
     var r = mk('div', { display: 'flex', justifyContent: 'space-between', gap: '16px', padding: '3px 0' });
@@ -41,11 +41,18 @@
   function onSettings() {
     try { var l = window.location; return !!(l && SETTINGS_RE.test(String(l.pathname || ''))); } catch (e) { return false; }
   }
-  function shown(e) { try { return !!(e && e.getClientRects && e.getClientRects().length > 0); } catch (x) { return false; } }
+  function shown(e) {
+    try {
+      if (!(e && e.getClientRects && e.getClientRects().length > 0)) return false;
+      var cs = window.getComputedStyle ? window.getComputedStyle(e) : null;
+      return !(cs && cs.visibility === 'hidden');
+    } catch (x) { return false; }
+  }
   function findLogout() {
     if (typeof document.querySelectorAll !== 'function') return null;
     var i, list = document.querySelectorAll('[aria-label="' + LOGOUT_LABEL + '"]');
     for (i = 0; i < list.length; i++) if (shown(list[i])) return list[i];
+    if (!onSettings()) return null; // الاحتياط النصي مقيَّد بمسار /settings
     list = document.querySelectorAll('div,span'); // احتياط: نص الزر نفسه
     for (i = 0; i < list.length; i++) {
       var t = list[i]; if (t.children && t.children.length) continue;
@@ -55,8 +62,8 @@
   }
   function place() {
     try {
-      if (!hasContent || !holder || !onSettings()) { detach(); return; }
-      if (holder.parentNode && lastContent && holder.parentNode === lastContent && lastRef && lastRef.parentNode === lastContent) return; // مستقرة
+      if (!hasContent || !holder) { detach(); return; }
+      if (holder.parentNode && lastContent && holder.parentNode === lastContent && lastRef && lastRef.parentNode === lastContent) { if (lastEl && shown(lastEl)) return; detach(); return; } // مستقرة؛ إن اختفى زر الخروج (تبويب مخفي) تُزال
       var el = findLogout(); if (!el) { detach(); return; }
       var scroller = null, n, cs;
       for (n = el.parentElement; n; n = n.parentElement) {
@@ -71,7 +78,7 @@
       if (!content) { detach(); return; }
       if (!ref) ref = null;
       if (ref) content.insertBefore(holder, ref); else content.appendChild(holder);
-      lastContent = content; lastRef = ref;
+      lastContent = content; lastRef = ref; lastEl = el;
     } catch (e) { /* لا يكسر الواجهة */ }
   }
 
@@ -172,7 +179,7 @@
         .catch(function () { /* لا يكسر الواجهة */ });
     } catch (e) { return Promise.resolve(); }
   }
-  window.__scdLicenseNotice = { refresh: refresh, place: place, version: '3.8' };
+  window.__scdLicenseNotice = { refresh: refresh, place: place, version: '3.8.1' };
   document.addEventListener('keydown', function (e) { if (e && e.key === 'Escape' && modal && modal.remove) { modal.remove(); modal = null; } });
   window.addEventListener('focus', refresh);
   setInterval(refresh, POLL_MS);
